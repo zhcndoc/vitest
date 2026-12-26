@@ -1,5 +1,6 @@
 ---
 title: 监视未导入文件 | 配方
+description: "在监听模式下使用 `watchTriggerPatterns`，让测试在未被其导入的文件变更时也能重新运行。"
 ---
 
 # 监视未导入文件

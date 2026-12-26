@@ -9,7 +9,7 @@ import type { BrowserProviderCloseOptions, CDPSession } from '../types/browser'
 import crypto from 'node:crypto'
 import { statfsSync } from 'node:fs'
 import { createDefer } from '@vitest/utils/helpers'
-import { stringify } from 'flatted'
+import { stringifyStructured } from '@vitest/utils/serialize'
 import { createDebugger } from '../../utils/debugger'
 import { getSpecificationDocblock } from '../../utils/test-helpers'
 import { BrowserConnectionError } from '../errors'
@@ -204,6 +204,21 @@ export function createBrowserPool(vitest: Vitest): BrowserPool {
       isCancelled = true
       cancel()
     })
+
+    // an invalidated module keeps its url, so a browser context that cached it
+    // in an earlier run would serve the old code
+    if (vitest._browserCacheStale) {
+      vitest._browserCacheStale = false
+      // runs don't overlap (`runFiles` waits for the previous one), so no worker should be
+      // active here; the check only keeps a running worker from being stopped
+      Array.from(workers.values())
+        .filter((worker) => !activeWorkers.has(worker))
+        .forEach((worker) => stopWorker(worker))
+      await Promise.all(exitPromises)
+      if (isCancelled) {
+        return
+      }
+    }
 
     const groupedFiles = await groupSpecifications(specs)
 
@@ -469,7 +484,9 @@ class BrowserWorker {
     // decided once per instance: the budget can add pages later, and a provider
     // that cannot share state between pages (persistent context) needs to know upfront
     this._parallel = this._maxPages > 1
-    this._providedContext = stringify(this.project.getProvidedContext())
+    this._providedContext = stringifyStructured(this.project.getProvidedContext(), {
+      keepUndefined: true,
+    })
 
     for (const sessionId of [...this.readySessions]) {
       if (!this._queue.length) {

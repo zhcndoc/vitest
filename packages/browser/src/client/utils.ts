@@ -99,10 +99,12 @@ export interface BrowserRunnerState {
   viteConfig: {
     root: string
   }
-  providedContext: string
   type: 'tester' | 'orchestrator'
   disposeExceptionTracker: () => void
-  wrapModule: <T>(module: () => T) => T
+  getLastShrinkSearchRun?: (
+    filepath: string | undefined,
+  ) => { id: string; name: string } | undefined
+  wrapModule: <T>(module: (specifier?: unknown) => T, specifier?: unknown, importer?: string) => T
   iframeId?: string
   sessionId: string
   testerId: string

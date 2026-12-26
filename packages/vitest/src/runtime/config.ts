@@ -23,13 +23,20 @@ export interface SerializedConfig {
   sequence: {
     shuffle?: boolean
     concurrent?: boolean
-    seed: number
     hooks: SequenceHooks
     setupFiles: SequenceSetupFiles
   }
   maxConcurrency: number
   testTimeout: number
   hookTimeout: number
+  seed: string
+  replaySeed: string | undefined
+  /**
+   * The time limit of shrinking in milliseconds.
+   */
+  shrink: number | undefined
+  shrinkFromCli: boolean
+  replayTape: string | undefined
   retry: SerializableRetry
   repeats?: number
   includeTaskLocation: boolean | undefined
@@ -55,6 +62,8 @@ export interface SerializedConfig {
   mockReset: boolean
   restoreMocks: boolean
   unstubGlobals: boolean
+  restoreRandom: boolean
+  fakeRandom: { enableGlobally: boolean }
   unstubEnvs: boolean
   // TODO: make optional
   fakeTimers: FakeTimersConfig
@@ -155,27 +164,27 @@ export interface SerializedConfig {
   }
   serializedDefines: string
   fsModuleCache: boolean
-  experimental: {
-    importDurations: {
-      print: boolean | 'on-warn'
-      limit: number
-      failOnDanger: boolean
-      thresholds: {
-        warn: number
-        danger: number
+  openTelemetry:
+    | {
+        enabled: boolean
+        sdkPath?: string
+        browserSdkPath?: string
       }
+    | undefined
+  importDurations: {
+    print: boolean | 'on-warn'
+    limit: number
+    failOnDanger: boolean
+    thresholds: {
+      warn: number
+      danger: number
     }
+  }
+  experimental: {
     viteModuleRunner: boolean
     nodeLoader: boolean
     recordDependencies: boolean
     traceTimeline: boolean
-    openTelemetry:
-      | {
-          enabled: boolean
-          sdkPath?: string
-          browserSdkPath?: string
-        }
-      | undefined
   }
   mergeReportsLabel: string | undefined
   slowTestThreshold: number | undefined

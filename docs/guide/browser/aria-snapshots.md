@@ -3,7 +3,7 @@ title: ARIA 快照 | 指南
 outline: deep
 ---
 
-# ARIA 快照 <Experimental /> <Version>4.1.4</Version> {#aria-snapshots}
+# ARIA 快照 <Version>4.1.4</Version> {#aria-snapshots}
 
 ARIA 快照允许你测试页面的可访问性结构。你不需要断言原始 HTML 或视觉输出，而是断言**可访问性树**——即屏幕阅读器和其他辅助技术所使用的同一结构。
 

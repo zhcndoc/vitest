@@ -1,5 +1,6 @@
 ---
 title: 基于 Schema 的断言 | 配方
+description: "使用 `expect.schemaMatching` 检查值是否符合 Zod、Valibot 或 ArkType 的模式。"
 ---
 
 # 基于 Schema 的断言

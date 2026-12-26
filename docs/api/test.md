@@ -158,6 +158,241 @@ type Retry = number | {
 
 这对于调试不稳定的测试很有用。
 
+每次重复运行都会得到一个独立的种子，供 [`context.random`](/api/random) 和 [`vi.useFakeRandom`](/api/vi#vi-usefakerandom) 使用，因此使用它们的测试每次都会以不同的值运行。如果依赖随机性的某次重复运行失败，Vitest 会输出种子以及使用该种子运行测试的命令。请参阅[种子测试](/guide/seeded-tests/)。
+
+如果某次重复运行调用了 `skip()`，Vitest 只会跳过这一次，后续重复运行照常进行。只有全部重复运行都被跳过时，整个测试才会被跳过。
+
+```ts
+import { expect, test } from 'vitest'
+
+test('toSorted puts numbers in order', { repeats: 99 }, ({ random }) => {
+  const numbers = random.many('numbers', () => random.int(-1000, 1000))
+  const sorted = numbers.toSorted((a, b) => a - b)
+  for (let i = 1; i < sorted.length; i++) {
+    expect(sorted[i - 1]).toBeLessThanOrEqual(sorted[i])
+  }
+})
+```
+
+### seeds <Version>5.2.0</Version> {#seeds}
+
+- **类型:** `string[]`
+- **默认值:** `[]`
+
+在[重复运行](#repeats)之前运行的种子。每个种子由 Vitest 输出的 16 位十六进制数字组成，每个种子都会增加一次运行。同一个种子在列表中只能出现一次。形式为 `<seed>:<tape>` 的条目会运行[缩减](/guide/seeded-tests/shrinking)为该种子找到的简化输入。请参阅[保留失败的种子](/guide/seeded-tests/kept-seeds#seeds)。
+
+```ts
+import { test } from 'vitest'
+
+test('one leader per term', { repeats: 199, seeds: ['3fa2c9e1b07d5a44'] }, async ({ random }) => {
+  // ...
+})
+```
+
+测试一共运行 201 次，先用种子 `3fa2c9e1b07d5a44` 运行一次，再按 `repeats` 的设置运行 200 次。设置了 `seeds` 但没有设置 `repeats` 的测试会先运行指定的种子，再用随机种子运行一次。[标签](/guide/test-tags)或配置中的 `repeats` 同样适用于设置了 `seeds` 的测试，但不能通过标签设置 `seeds`。
+
+### examples <Version>5.2.0</Version> {#examples}
+
+- **类型：** `Record<string, unknown>[]`
+- **默认值:** `[]`
+
+为测试指定的输入。每个示例按标签设置 [`random.span`](/api/random#span)、[`random.many`](/api/random#many) 和 [`random.draw`](/api/random#draw) 的返回值，不会执行它们接收的函数。每个示例都会在 [`seeds`](#seeds) 和[重复运行](#repeats)之前增加一次运行。
+
+::: code-group
+
+```ts [src/chat.test.ts]
+import type { RandomSource } from 'vitest'
+import { expect, test } from 'vitest'
+import { Chat } from './chat.js'
+
+function createUser(random: RandomSource) {
+  return random.span('user', () => ({
+    name: random.pick(['Alice', 'Bob', 'Carol']),
+    online: random.bool(),
+  }))
+}
+
+test('a message reaches an offline user', {
+  repeats: 99,
+  examples: [
+    {
+      $user: [
+        { name: 'Alice', online: true },
+        { name: 'Bob', online: false },
+      ],
+      network: { delay: 51 },
+    },
+  ],
+}, async ({ random }) => {
+  const sender = createUser(random)
+  const receiver = createUser(random)
+  const network = random.fork('network')
+  const chat = new Chat({ delay: network.span('delay', () => network.int(0, 100)) })
+  await chat.send(sender, receiver, 'hello')
+  expect(await chat.inbox(receiver)).toEqual(['hello'])
+})
+```
+
+```js [src/chat.js]
+export class Chat {
+  #inboxes = new Map()
+
+  constructor({ delay }) {
+    this.delay = delay
+  }
+
+  // keeps the message also if the receiver is offline
+  async send(sender, receiver, text) {
+    await new Promise(resolve => setTimeout(resolve, this.delay))
+    const inbox = this.#inboxes.get(receiver.name) ?? []
+    this.#inboxes.set(receiver.name, [...inbox, text])
+  }
+
+  async inbox(receiver) {
+    return this.#inboxes.get(receiver.name) ?? []
+  }
+}
+```
+
+:::
+
+键的使用规则
+
+- 位于其他 `span` 或 `many` 内部的调用无法从示例中获取值。
+- 派生随机源的值放在以该随机源的标签为键的对象中，如上面的 `network`。
+- 多次使用同一标签时，请用 `$label` 作为键，每次调用对应一个值，如上面的 `$user`。
+- 如果某个键没有被任何调用使用，测试就会失败。例如，重命名标签后就可能出现这种情况。
+
+其他随机值均来自固定不变的种子，因此每次运行同一示例时，测试的输入都相同。
+
+示例可以包含任意值，包括类实例或函数。Vitest 不会复制这些值，因此示例每次[重试](#retry)都会得到相同的对象。请勿在测试中修改这些对象。请参阅[保留示例](/guide/seeded-tests/kept-seeds#examples)。
+
+::: warning
+如果测试依赖这些函数的副作用，使用示例时的运行结果会与使用种子时不同，因为示例不会执行回调。
+:::
+
+### shrink <Version>5.2.0</Version> {#shrink}
+
+- **类型：** `boolean | number`
+- **默认值：** [`shrink`](/config/shrink) 配置项的值，默认为 `false`
+
+如果测试使用某个种子运行时失败，Vitest 可以缩减输入。它会用更简单的随机值重新运行测试，并显示能以相同方式触发失败的更简单的输入。默认不启用缩减。设置 `true` 可为该测试启用缩减。请参阅[缩减](/guide/seeded-tests/shrinking)。
+
+```ts
+import { test } from 'vitest'
+
+test('one leader per term', { repeats: 200, shrink: true }, async ({ random }) => {
+  // ...
+})
+```
+
+设为 `true` 时沿用配置中的时间限制，未配置时为 10 秒。设为数字时，表示该测试的缩减时间上限，单位为毫秒。[`--shrink <time>`](/config/shrink) 和 `--no-shrink` 标志的优先级高于 `true` 和数字。
+
+```ts
+test('saves the order', { shrink: false }, async ({ random }) => {
+  // ...
+})
+```
+
+### fakeTimers <Version>5.2.0</Version> {#faketimers}
+
+- **类型：** `boolean | FakeTimersConfig`
+
+使用[模拟计时器](/guide/mocking/timers)运行测试。Vitest 会在测试的 `aroundEach`、`beforeEach` 和 `afterEach` 钩子以及夹具运行之前调用 [`vi.useFakeTimers()`](/api/vi#vi-usefaketimers)，在它们运行完毕后调用 [`vi.useRealTimers()`](/api/vi#vi-userealtimers)。每次重试和[重复运行](#repeats)都会获得一个新时钟，测试的计时器不会保留到下一个测试。
+
+```ts
+import { expect, test, vi } from 'vitest'
+import { debounce } from './debounce.js'
+
+test('a debounced search runs once', { fakeTimers: true }, () => {
+  const search = vi.fn()
+  const debounced = debounce(search, 300)
+  debounced()
+  debounced()
+  vi.advanceTimersByTime(300)
+  expect(search).toHaveBeenCalledTimes(1)
+})
+```
+
+传入对象可设置该测试的 [`fakeTimers`](/config/faketimers) 选项。这些选项会与配置中的选项合并。
+
+```ts
+test('shows the date of the order', {
+  fakeTimers: { toFake: ['Date'], now: new Date('2024-02-29') },
+}, () => {
+  // ...
+})
+```
+
+在测试选项中，`now` 还可以是一个范围。这时，时钟的起始时间由测试的[种子](/config/seed)决定。每次重复运行都会测试不同的日期，失败后的[重放命令](/guide/seeded-tests/failed-seeds#replay-a-seed)则从相同的日期开始。范围包含 `min` 和 `max`。
+
+```ts
+test('a subscription renews in the next month', {
+  repeats: 100,
+  fakeTimers: {
+    now: { min: new Date('2024-01-01'), max: new Date('2027-12-31') },
+  },
+}, () => {
+  // ...
+})
+```
+
+每月的第一天和最后一天、午夜以及一天中的最后一毫秒比其他时间更容易被选中，因为它们是[边界情况](/api/random#int)。所有机器上生成的时间点都相同，但本地日期还取决于[时区](/guide/common-errors#time-zone-does-not-change-in-worker-threads)。
+
+使用 `tickMode: 'nextTimerAsync'` 时，如果测试正在等待 Promise，时钟就会自动前进到下一个计时器触发的时间，如同调用 [`vi.setTimerTickMode('nextTimerAsync')`](/api/vi#vi-settimertickmode) 一样。默认值为 `'manual'`。
+
+```ts
+test('a timeout of 1 second moves the clock by 1 second', {
+  fakeTimers: { tickMode: 'nextTimerAsync' },
+}, async () => {
+  const start = Date.now()
+  await new Promise(resolve => setTimeout(resolve, 1000))
+  expect(Date.now() - start).toBe(1000)
+})
+```
+
+- `beforeAll` 和 `afterAll` 钩子使用真实计时器运行。测试用到的文件和工作线程作用域的夹具也会使用真实计时器启动。
+- 如果测试启动时计时器已经被模拟，或文件或工作线程作用域的夹具在模拟时钟启动之前抛出错误，测试就会失败。此时，测试本身、钩子、重试和重复运行都不会执行。
+- [并发](#concurrent)测试不能使用此选项，因为并发测试会共享计时器。
+
+`false` 可关闭从套件或[标签](/guide/test-tags)继承的该选项。
+
+### fakeRandom <Version>5.2.0</Version> {#fakerandom}
+
+- **类型:** `boolean`
+
+设为 `true` 时，测试会使用 [`vi.useFakeRandom()`](/api/vi#vi-usefakerandom) 提供的模拟函数，因此 `Math.random` 和 `crypto` 的随机函数会返回由测试[种子](/config/seed)生成的值。测试的 `aroundEach`、`beforeEach` 和 `afterEach` 钩子以及夹具也会使用这些模拟函数。等它们运行完毕后，Vitest 会恢复测试开始时使用的函数。
+
+::: code-group
+
+```ts [src/cards.test.ts]
+import { expect, test } from 'vitest'
+import { shuffleDeck } from './cards.js'
+
+test('a shuffled deck has every card', { repeats: 20, fakeRandom: true }, () => {
+  expect(new Set(shuffleDeck()).size).toBe(52)
+})
+```
+
+```js [src/cards.js]
+export function shuffleDeck() {
+  const deck = Array.from({ length: 52 }, (_, card) => card)
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[deck[i], deck[j]] = [deck[j], deck[i]]
+  }
+  return deck
+}
+```
+
+:::
+
+设为 `false` 时，测试会使用真实函数。在启用了 [`fakeRandom.enableGlobally`](/config/fakerandom#fakerandom-enableglobally) 的项目中，可以用它单独指定某个测试使用真实函数。
+
+在 Node.js 24 及更高版本中，[并发](#concurrent)测试的此选项不会改变同时运行的其他测试使用的函数。在 Node.js 22 和浏览器模式下，并发测试不能设为 `true`。请参阅[并发测试](/guide/test-context#concurrent-tests)。
+
+如果库在加载时保存了对某个随机函数的引用，它仍会调用原来的函数。若要在加载模块之前替换这些函数，请设置 `fakeRandom.enableGlobally`。
+
 ### tags <Version>4.1.0</Version> {#tags}
 
 - **类型:** `string[]`
@@ -445,7 +680,7 @@ test.only.concurrent(/* ... */) // 或 test.concurrent.only(/* ... */)
 test.todo.concurrent(/* ... */) // 或 test.concurrent.todo(/* ... */)
 ```
 
-运行并发测试时，快照和断言必须使用本地 [测试上下文](/guide/test-context.md) 中的 `expect`，以确保检测到正确的测试。
+[测试上下文指南](/guide/test-context#concurrent-tests)介绍了并发测试在何种情况下需要使用测试上下文中的 `expect` 和钩子。
 
 ```ts
 test.concurrent('test 1', async ({ expect }) => {

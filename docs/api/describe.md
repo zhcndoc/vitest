@@ -230,7 +230,7 @@ describe.only.concurrent(/* ... */) // 或 describe.concurrent.only(/* ... */)
 describe.todo.concurrent(/* ... */) // 或 describe.concurrent.todo(/* ... */)
 ```
 
-运行并发测试时，Snapshots 和 Assertions 必须使用本地 [测试上下文](/guide/test-context) 中的 `expect`，以确保检测到正确的测试。
+[测试上下文指南](/guide/test-context#concurrent-tests)介绍了并发测试在何种情况下需要使用测试上下文中的 `expect` 和钩子。
 
 ```ts
 describe.concurrent('suite', () => {
@@ -270,7 +270,7 @@ describe.shuffle('suite', () => {
     test('in order 5.2', async () => { /* ... */ })
   })
 })
-// 顺序取决于配置中的 sequence.seed 选项（默认为 Date.now()）
+// the order depends on the `seed` option (a new random seed on every run by default)
 ```
 
 `.skip`、`.only` 和 `.todo` 可与随机套件一起使用。

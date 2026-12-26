@@ -205,6 +205,10 @@ pnpm run test
 bun run test
 ```
 
+```bash [vlt]
+vlt run test
+```
+
 :::
 
 如果你只需要在单个项目中运行测试，请使用 `--project` CLI 选项：
@@ -225,6 +229,10 @@ pnpm run test --project e2e
 
 ```bash [bun]
 bun run test --project e2e
+```
+
+```bash [vlt]
+vlt run test --project e2e
 ```
 
 :::
@@ -248,6 +256,10 @@ pnpm run test --project e2e --project unit
 
 ```bash [bun]
 bun run test --project e2e --project unit
+```
+
+```bash [vlt]
+vlt run test --project e2e --project unit
 ```
 
 :::

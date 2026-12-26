@@ -126,6 +126,8 @@ export class Pool {
       runner.on('error', onTaskError)
 
       if (!runner.isStarted) {
+        runner.prewarm(task.context.files.map((file) => file.filepath))
+
         const id = setTimeout(
           () =>
             resolver.reject(new Error(`[vitest-pool]: Timeout starting ${task.worker} runner.`)),
@@ -133,7 +135,7 @@ export class Pool {
         )
 
         await runner
-          .start({ workerId: task.context.workerId })
+          .start({ workerId: task.context.workerId, memoryLimit: task.memoryLimit })
           .catch((error) =>
             resolver.reject(
               new Error(
@@ -188,7 +190,7 @@ export class Pool {
         this.exitPromises.push(
           runner
             .stop({ force: resolver.isRejected })
-            .then(() => clearTimeout(id))
+            .finally(() => clearTimeout(id))
             .catch((error) =>
               this.logger.error(
                 `[vitest-pool]: Failed to terminate ${task.worker} worker for test files ${formatFiles(task)}.`,

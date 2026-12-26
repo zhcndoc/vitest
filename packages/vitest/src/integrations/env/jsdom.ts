@@ -228,6 +228,15 @@ export default <Environment>{
     const clearWindowErrors = catchWindowErrors(global)
     const utils = createCompatUtils(dom.window)
 
+    for (const key of ['Request', 'URL']) {
+      const descriptor = Object.getOwnPropertyDescriptor(global, key)
+      if (descriptor && !keys.has(key)) {
+        originals.set(key, descriptor)
+      } else {
+        keys.add(key)
+      }
+    }
+
     global.jsdom = dom
     global.Request = createCompatRequest(utils)
     global.URL = createJSDOMCompatURL(utils)
@@ -297,8 +306,10 @@ interface CompatUtils {
 // public way to read them, so this reaches into its generated bindings
 function createBlobImplGetter(window: DOMWindow): (blob: Blob) => any {
   const _require = createRequire(import.meta.url)
-  // jsdom 28.1 moved the generated bindings; jsdom has no "exports" map, so both subpaths resolve
+  // jsdom 31.3 moved implForWrapper to webidl2js-api.js and 28.1 moved generated bindings;
+  // jsdom has no "exports" map, so these subpaths resolve
   for (const id of [
+    'jsdom/lib/generated/idl/webidl2js-api.js',
     'jsdom/lib/generated/idl/utils.js',
     'jsdom/lib/jsdom/living/generated/utils.js',
   ]) {

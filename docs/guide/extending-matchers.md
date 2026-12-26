@@ -182,10 +182,6 @@ expect.extend({
 
 可用时包含对 [`Test` 运行器任务](/api/advanced/runner#tasks) 的引用。
 
-::: warning
-当在并发测试中使用全局 `expect` 时，`this.task` 为 `undefined`。请使用 `context.expect` 以确保 `task` 在自定义匹配器中可用。
-:::
-
 ## `testPath`
 
 当前测试的文件路径。

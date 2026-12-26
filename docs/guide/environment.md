@@ -41,7 +41,7 @@ test('test', () => {
 
 ## 自定义环境
 
-你可以创建自己的包来扩展 Vitest 环境。为此，创建一个名为 `vitest-environment-${name}` 的包，或指定一个有效 JS/TS 文件的路径。该包应导出一个形状为 `Environment` 的对象：
+你可以创建自己的包来扩展 Vitest 环境。包名可以采用 `vitest-environment-${name}` 的形式，也可以使用 `@scope/vitest-environment` 之类的作用域包名 <Version>5.2.0</Version>，或直接指定有效的 JS/TS 文件路径。该包应导出一个结构符合 `Environment` 的对象。
 
 ```ts
 import type { Environment } from 'vitest/runtime'

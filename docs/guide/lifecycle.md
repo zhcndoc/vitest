@@ -130,6 +130,8 @@ afterEach(() => {
 - 顺序可以通过 [`sequence.shuffle`](/config/sequence#sequence-shuffle) 随机化，或通过 [`sequence.sequencer`](/config/sequence#sequence-sequencer) 微调
 - 长时间运行的测试通常更早开始（基于缓存），除非启用了 shuffle
 
+<a id="within-each-test-file"></a>
+
 #### 在每个测试文件内
 
 执行遵循以下顺序：
@@ -319,7 +321,6 @@ describe('outer', () => {
 
 - 同一文件内的测试可以并行运行
 - 每个并发测试仍然运行其自己的 `beforeEach` 和 `afterEach` 钩子
-- 使用 [测试上下文](/guide/test-context) 进行并发快照：`test.concurrent('name', async ({ expect }) => {})`
 
 ### 6. 报告阶段
 

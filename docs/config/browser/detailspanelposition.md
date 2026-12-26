@@ -32,12 +32,12 @@ export default defineConfig({
 ::: tabs
 == 底部
 <center>
-  <img alt="Vitest UI 详情位于底部" img-light src="/ui/light-ui-details-bottom.png">
-  <img alt="Vitest UI 详情位于底部" img-dark src="/ui/dark-ui-details-bottom.png">
+  <img alt="Vitest UI 详情位于底部" img-light src="/ui/light-details-panel-bottom.png">
+  <img alt="Vitest UI 详情位于底部" img-dark src="/ui/dark-details-panel-bottom.png">
 </center>
 == 右侧
 <center>
-  <img alt="Vitest UI 详情位于右侧" img-light src="/ui/light-ui-details-right.png">
-  <img alt="Vitest UI 详情位于右侧" img-dark src="/ui/dark-ui-details-right.png">
+  <img alt="Vitest UI 详情位于右侧" img-light src="/ui/light-details-panel-right.png">
+  <img alt="Vitest UI 详情位于右侧" img-dark src="/ui/dark-details-panel-right.png">
 </center>
 :::

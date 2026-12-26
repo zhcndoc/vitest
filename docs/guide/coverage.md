@@ -49,8 +49,7 @@ npm i -D @vitest/coverage-istanbul
 这允许用户拥有 V8 覆盖率的速度和 Istanbul 覆盖率的准确性。
 :::
 
-默认情况下，Vitest 使用 `'v8'` 覆盖率提供者。
-此提供者需要基于 [V8 引擎](https://v8.dev/) 实现的 Javascript 运行时，例如 NodeJS、Deno 或任何基于 Chromium 的浏览器（如 Google Chrome）。
+Vitest 默认使用 `'v8'` 覆盖率提供程序。此提供程序要求 JavaScript 运行时基于 [V8 引擎](https://v8.dev/)实现，例如 Node.js、Deno 或 Google Chrome 等基于 Chromium 的浏览器。
 
 覆盖率收集是在运行时通过 [`node:inspector`](https://nodejs.org/api/inspector.html) 指示 V8 以及在浏览器中使用 [Chrome DevTools 协议](https://chromedevtools.github.io/devtools-protocol/tot/Profiler/) 进行的。用户的源文件可以直接执行，无需任何预插桩步骤。
 
@@ -113,7 +112,7 @@ globalThis.__VITEST_COVERAGE__ ||= {} // [!code ++]
 globalThis.__VITEST_COVERAGE__[filename] = coverage // [!code ++]
 ```
 
-- ✅ 适用于任何 Javascript 运行时
+- ✅ 适用于任何 JavaScript 运行时
 - ✅ 广泛使用，并且经过了 13 年以上的实战检验。
 - ✅ 在某些情况下比 V8 更快。覆盖率插桩可以限制在特定文件上，而 V8 会对所有模块进行插桩。
 - ❌ 在运行之前，源代码会被转换以添加插桩
@@ -123,11 +122,11 @@ globalThis.__VITEST_COVERAGE__[filename] = coverage // [!code ++]
 <div style="display: flex; flex-direction: column; align-items: center; padding: 2rem 0; max-width: 20rem;">
   <Box>测试文件</Box>
   <ArrowDown />
-  <Box>在 JavaScript 端进行预插桩</Box>
+  <Box>在 JavaScript 侧预先插桩</Box>
   <ArrowDown />
   <Box>运行文件</Box>
   <ArrowDown />
-  <Box>从 Javascript 作用域收集覆盖率结果</Box>
+  <Box>从 JavaScript 作用域收集覆盖率结果</Box>
   <ArrowDown />
   <Box>将覆盖率结果重映射到源文件</Box>
   <ArrowDown />
@@ -558,6 +557,26 @@ Vitest 的 HTML 覆盖率报告默认使用 Vitest 风格的主题。深色或�
 == 旧版
 <img alt="旧版 Istanbul.js 主题的 HTML 覆盖率报告" src="/coverage-report-theme-legacy.png">
 :::
+
+## 单文件 HTML 报告 {#html-report-as-a-single-file}
+
+为 `html` 报告器设置 `singleFile`，可将整份覆盖率报告写入一个独立的 `index.html` 文件。所有样式、脚本和每个文件的视图都会内联到其中。你可以通过 `file://` URL 直接打开该文件，无需启动预览服务器。
+
+从 CI 上传覆盖率报告时，这一选项非常实用。只需上传一个文件，查看报告也无需下载和解压归档文件，例如可以将其作为 [GitHub 拉取请求的产物](https://docs.github.com/en/rest/pulls/artifacts)。
+
+```ts [vitest.config.ts]
+import { defineConfig } from 'vitest/config'
+
+export default defineConfig({
+  test: {
+    coverage: {
+      reporter: ['text', ['html', { singleFile: true }]],
+    },
+  },
+})
+```
+
+如果 [HTML 报告器](/guide/reporters#html-reporter)也使用 `singleFile`，覆盖率报告会嵌入其 `index.html` 中。请参阅[以单个文件分享](/guide/ui#share-as-a-single-file)。
 
 ## Vitest UI
 

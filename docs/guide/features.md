@@ -83,9 +83,7 @@ describe.concurrent('suite', () => {
 
 你也可以在并发套件和测试中使用 `.skip`、`.only` 和 `.todo`。请在 [API 参考](/api/test#test-concurrent) 中阅读更多内容。
 
-::: warning
-运行并发测试时，快照和断言必须使用本地 [测试上下文](/guide/test-context) 中的 `expect`，以确保检测到正确的测试。
-:::
+[测试上下文指南](/guide/test-context#concurrent-tests)介绍了并发测试在何种情况下需要使用测试上下文中的 `expect` 和钩子。
 
 ## 快照
 
@@ -243,6 +241,30 @@ test('my types work properly', () => {
   assertType(mount({ name: 42 }))
 })
 ```
+
+## 种子测试 {#seeded-tests}
+
+测试可以根据[种子](/guide/seeded-tests/)生成随机值并确定模拟计时器的起始时间。每次运行都会测试新的值，出现失败时 Vitest 会输出一条命令，让你使用失败种子再次运行。
+
+::: code-group
+
+```ts [src/queue.test.ts]
+import { expect, test } from 'vitest'
+import { enqueue } from './queue.js'
+
+test('the queue keeps every job', { repeats: 99 }, ({ random }) => {
+  const jobs = random.many('jobs', () => random.int(0, 1000))
+  expect(enqueue(jobs)).toEqual(jobs)
+})
+```
+
+```js [src/queue.js]
+export function enqueue(jobs) {
+  return jobs.filter(size => size <= 500)
+}
+```
+
+:::
 
 ## 分片
 

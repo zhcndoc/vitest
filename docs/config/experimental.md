@@ -5,178 +5,6 @@ outline: deep
 
 # 实验性
 
-## experimental.openTelemetry <Version type="experimental">4.0.11</Version> {#experimental-opentelemetry}
-
-::: tip 反馈
-请在 [GitHub 讨论](https://github.com/vitest-dev/vitest/discussions/9222) 中留下关于此功能的反馈。
-:::
-
-- **类型:**
-
-```ts
-interface OpenTelemetryOptions {
-  enabled: boolean
-  /**
-   * 指向暴露 Node.js OpenTelemetry SDK 的文件路径。
-   */
-  sdkPath?: string
-  /**
-   * 指向暴露浏览器 OpenTelemetry SDK 的文件路径。
-   */
-  browserSdkPath?: string
-}
-```
-
-- **默认值:** `{ enabled: false }`
-
-此选项控制 [OpenTelemetry](https://opentelemetry.io/) 支持。如果 `enabled` 设置为 `true`，Vitest 会在主线程中以及每个测试文件之前导入 SDK 文件。
-
-::: danger 性能顾虑
-OpenTelemetry 可能会显著影响 Vitest 性能；仅在本机调试时启用它。
-:::
-
-你可以与 Vitest 一起使用 [自定义服务](/guide/open-telemetry) 来定位哪些测试或文件拖慢了你的测试套件。
-
-对于浏览器模式，请参阅 OpenTelemetry 指南的 [浏览器模式](/guide/open-telemetry#browser-mode) 部分。
-
-`sdkPath` 相对于项目的 [`root`](/config/root) 解析，并应指向一个将已启动的 SDK 实例作为默认导出暴露的模块。例如：
-
-::: code-group
-
-```js [otel.js]
-import { getNodeAutoInstrumentations } from '@opentelemetry/auto-instrumentations-node'
-import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto'
-import { NodeSDK } from '@opentelemetry/sdk-node'
-
-const sdk = new NodeSDK({
-  serviceName: 'vitest',
-  traceExporter: new OTLPTraceExporter(),
-  instrumentations: [getNodeAutoInstrumentations()],
-})
-
-sdk.start()
-export default sdk
-```
-
-```js [vitest.config.js]
-import { defineConfig } from 'vitest/config'
-
-export default defineConfig({
-  test: {
-    experimental: {
-      openTelemetry: {
-        enabled: true,
-        sdkPath: './otel.js',
-      },
-    },
-  },
-})
-```
-
-:::
-
-::: warning
-重要的是 Node 能够处理 `sdkPath` 内容，因为它不会被 Vitest 转换。请参阅 [指南](/guide/open-telemetry) 了解如何在 Vitest 内部使用 OpenTelemetry。
-:::
-
-## experimental.importDurations <Version type="experimental">4.1.0</Version> {#experimental-importdurations}
-
-::: tip 反馈
-请在 [GitHub 讨论](https://github.com/vitest-dev/vitest/discussions/9224) 中留下关于此功能的反馈。
-:::
-
-- **类型:**
-
-```ts
-interface ImportDurationsOptions {
-  /**
-   * 何时将导入细分打印到 CLI 终端。
-   * - false：永不打印（默认）
-   * - true：始终打印
-   * - 'on-warn'：仅当任何导入超过警告阈值时打印
-   */
-  print?: boolean | 'on-warn'
-  /**
-   * 如果任何导入超过危险阈值，则失败测试运行。
-   * 当启用且超过阈值时，始终打印细分。
-   * @default false
-   */
-  failOnDanger?: boolean
-  /**
-   * 收集和显示的最大导入数。
-   */
-  limit?: number
-  /**
-   * 用于着色和警告的持续时间阈值（毫秒）。
-   */
-  thresholds?: {
-    /** 黄色/警告颜色的阈值。@default 100 */
-    warn?: number
-    /** 红色/危险颜色和 failOnDanger 的阈值。@default 500 */
-    danger?: number
-  }
-}
-```
-
-- **默认值:** `{ print: false, failOnDanger: false, limit: 0, thresholds: { warn: 100, danger: 500 } }`（如果 `print` 或 UI 启用，`limit` 为 10）
-
-配置导入持续时间收集和显示。
-
-`print` 选项控制 CLI 终端输出。`limit` 选项控制收集和显示多少个导入。[Vitest UI](/guide/ui#import-breakdown) 始终可以切换细分显示，无论 `print` 设置如何。
-
-- 自身：导入模块所花费的时间，不包括静态导入；
-- 总计：导入模块所花费的时间，包括静态导入。注意，这不包括当前模块的 `transform` 时间。
-
-<img alt="终端中导入细分的示例" src="/reporter-import-breakdown.png" img-dark />
-<img alt="终端中导入细分的示例" src="/reporter-import-breakdown-light.png" img-light />
-
-注意，如果文件路径太长，Vitest 将在开头截断它，直到符合 45 个字符的限制。
-
-### experimental.importDurations.print {#experimental-importdurationsprint}
-
-- **类型:** `boolean | 'on-warn'`
-- **默认值:** `false`
-
-控制测试完成后何时将导入细分打印到 CLI 终端。这仅适用于 [`default`](/guide/reporters#default)、[`verbose`](/guide/reporters#verbose) 或 [`tree`](/guide/reporters#tree) 报告器。
-
-- `false`：永不打印细分
-- `true`：始终打印细分
-- `'on-warn'`：仅当任何导入超过 `thresholds.warn` 值时打印
-
-### experimental.importDurations.failOnDanger {#experimental-importdurationsfailondanger}
-
-- **类型:** `boolean`
-- **默认值:** `false`
-
-如果任何导入超过 `thresholds.danger` 值，则失败测试运行。当启用且超过阈值时，无论 `print` 设置如何，始终打印细分。
-
-这对于在 CI 中强制实施导入性能预算很有用：
-
-```bash
-vitest --experimental.importDurations.failOnDanger
-```
-
-### experimental.importDurations.limit {#experimental-importdurationslimit}
-
-- **类型:** `number`
-- **默认值:** `0`（如果 `print`、`failOnDanger` 或 UI 启用，则为 `10`）
-
-在 CLI 输出、[Vitest UI](/guide/ui#import-breakdown) 和第三方报告器中收集和显示的最大导入数。
-
-### experimental.importDurations.thresholds {#experimental-importdurationsthresholds}
-
-- **类型:** `{ warn?: number; danger?: number }`
-- **默认值:** `{ warn: 100, danger: 500 }`
-
-用于着色和警告的持续时间阈值（毫秒）：
-
-- `warn`：黄色/警告颜色的阈值（默认：100ms）
-- `danger`：红色/危险颜色和 `failOnDanger` 的阈值（默认：500ms）
-
-::: info
-如果至少有一个文件加载时间长于 `danger` 阈值，[Vitest UI](/guide/ui#import-breakdown) 会自动显示导入细分。
-:::
-
 ## experimental.viteModuleRunner <Version type="experimental">4.1.0</Version> {#experimental-vitemodulerunner}
 
 ::: tip 反馈
@@ -483,15 +311,13 @@ export default defineConfig({
 
 只有失败的尝试才会报告步骤，因此此选项几乎不会给通过的测试带来额外开销。
 
+[Vitest UI](/guide/ui) 和 [HTML 报告器](/guide/reporters#html-reporter)会在追踪查看器中显示相同的步骤，但不包含 DOM 快照。
+
 步骤位置的解析方式与错误堆栈相同，因此辅助文件中的步骤会指向该文件，而 [`vi.defineHelper`](/api/vi#vi-definehelper) 辅助函数中的步骤会指向调用该函数的代码行。
 
 `expect.poll`、`vi.waitFor` 和 `vi.waitUntil` 的 `message` 选项会用作步骤名称，例如上方报告中的 `user saved (vi.waitUntil)`。
 
 此选项在浏览器模式中无效；浏览器模式通过 [`browser.traceView`](/config/browser/traceview) 打印相同的时间线。
-
-::: warning
-`vi.waitFor`、`vi.waitUntil` 和全局 `expect` 中的轮询都会归属于当前正在运行的测试。当多个测试通过 [`test.concurrent`](/api/test#test-concurrent) 同时运行时，不会记录 `vi.waitFor` 和 `vi.waitUntil`，而全局 `expect` 中的轮询可能会出现在其他测试的时间线中。在并发测试中，请使用[测试上下文](/guide/test-context)中的 `expect`，以便将轮询记录到正确的测试中。
-:::
 
 ## experimental.nodeLoader <Version type="experimental">4.1.0</Version> {#experimental-nodeloader}
 
@@ -502,40 +328,6 @@ export default defineConfig({
 
 如果你不使用这些功能，可以禁用它以提升性能。
 
-## experimental.preParse <Version type="experimental">实验性</Version> {#experimental-preparse}
-
-- **类型：** `boolean`
-- **默认值：** `false`
-
-在运行之前解析测试规范。这会在不执行文件的情况下，跨所有文件应用 [`.only`](/api/test#test-only) 修饰符、[`-t`](/config/testnamepattern) 测试名称模式、[`--tags-filter`](/guide/test-tags#syntax)、[测试行](/api/advanced/test-specification#testlines) 和 [测试 ID](/api/advanced/test-specification#testids)。例如，如果只有一个测试标记了 `.only`，Vitest 将跳过所有文件中的其他所有测试。
-
-::: tip
-当使用 [`.only`](/api/test#test-only)、[`-t`](/config/testnamepattern) 标志或 [`--tags-filter`](/guide/test-tags#syntax) 时，推荐使用此选项。
-
-无条件启用它可能会因为额外的解析步骤而减慢测试运行速度。
-:::
-
-::: warning
-预解析使用静态分析（AST 解析），而不是执行你的测试文件。这意味着测试名称、标签和修饰符（`.only`、`.skip`、`.todo`）必须能够被静态分析。动态测试名称（例如，存储在变量中或从函数调用返回的名称）以及非字面量标签将无法被正确解析。
-
-```ts
-// ✅ 可正常工作 — 静态字符串字面量
-test('adds numbers', () => {})
-
-// ✅ 可正常工作 — 静态标签
-test('my test', { tags: ['unit'] }, () => {})
-
-// ❌ 无法正确匹配 — 动态名称
-const name = getName()
-test(name, () => {})
-
-// ❌ 无法正确匹配 — 动态标签
-const tags = getTags()
-test('my test', { tags }, () => {})
-```
-
-:::
-
 ## experimental.diagnostics <Version type="experimental">实验性</Version> {#experimental-diagnostics}
 
 - **类型：**
@@ -543,29 +335,37 @@ test('my test', { tags }, () => {})
 ```ts
 interface DiagnosticsOptions {
   /**
-   * 当 `isolate: true` 为每个测试文件花费大量时间生成新的工作线程
-   * （并重新创建环境）时提供提示，并估算 `isolate: false` 可以节省多少时间。
+   * Hint when `isolate: true` spends a significant amount of time spawning
+   * a fresh worker (and re-creating the environment) for every test file,
+   * estimating how much `isolate: false` could save.
    * @default true
    */
   isolate?: boolean
   /**
-   * 当为每个测试文件重新创建 DOM 环境占据运行时间的大部分时提供提示，
-   * 因为 `vm` 池可以为每个工作线程设置一次环境。
+   * Hint when re-creating a DOM environment for every test file dominates
+   * the run and a `vm` pool would set it up once per worker.
    * @default true
    */
   environment?: boolean
   /**
-   * 当测试文件重复评估相同的模块图时提供提示
-   * （桶文件导入的典型情况），因为 `isolate: false` 会在每个工作线程中评估一次。
+   * Hint when test files repeatedly evaluate the same module graph
+   * (typical for barrel-file imports) and `isolate: false` would
+   * evaluate it once per worker.
    * @default true
    */
   import?: boolean
   /**
-   * 当转换模块占据运行时间的大部分时提供提示，
-   * 因为 `fsModuleCache` 会在多次运行之间持久化结果。
+   * Hint when transforming modules dominates the run and
+   * `fsModuleCache` would persist the results across runs.
    * @default true
    */
   transform?: boolean
+  /**
+   * Hint when `.only`, `testNamePattern` or `tagsFilter` is used and
+   * `preParse` would avoid running files without matching tests.
+   * @default true
+   */
+  preParse?: boolean
 }
 ```
 
@@ -588,7 +388,7 @@ interface DiagnosticsOptions {
 - **类型：** `boolean`
 - **默认值：** `true`
 
-当 `isolate: true` 为每个测试文件花费大量时间生成新的工作线程（并重新创建环境）时提供提示，并估算 `isolate: false` 可以节省多少时间。复用的工作线程也会保留已评估的模块，因此文件不再重复评估它们共享的模块图。只有启用 [`experimental.importDurations`](#experimental-importdurations) 时，才会收集每个模块的评估时间；未启用时，估算仅计算工作线程启动时间，并会以较低界限（“至少”）的形式报告。
+当 `isolate: true` 因为每个测试文件都要启动新的工作线程（并重新创建环境）而耗费大量时间时，提示使用 `isolate: false` 预计能节省多少时间。复用工作线程还能保留已求值的模块，因此各文件无需再对共享的模块图重复求值。只有启用 [`importDurations`](/config/importdurations) 才会收集每个模块的求值耗时。否则，估算仅考虑工作线程的启动耗时，报告的结果是下限（“至少”）。
 
 ### experimental.diagnostics.environment {#experimental-diagnostics-environment}
 
@@ -616,3 +416,18 @@ interface DiagnosticsOptions {
 - **默认值：** `true`
 
 当转换模块占据运行时间的大部分时提供提示。没有持久化缓存时，每次 `vitest run` 都会从头开始转换整个模块图；[`fsModuleCache`](/config/fsmodulecache) 会将结果存储在磁盘上，从而跳过重复运行中的转换。该提示会估算下一次运行可以节省的时间。在 CI 中，提示会包含一条说明：必须在多次运行之间持久化缓存目录，缓存才能生效。
+
+### experimental.diagnostics.preParse {#experimental-diagnostics-preparse}
+
+- **类型:** `boolean`
+- **默认值:** `true`
+
+当使用 [`.only`](/api/test#test-only)、[`-t`](/config/testnamepattern) 或 [`--tags-filter`](/guide/test-tags#syntax)，但 Vitest 花了大量时间运行没有匹配测试的测试文件时显示提示。[`preParse`](/config/preparse) 可以直接跳过这些文件，无需运行。在监听模式下，仅在首次运行后输出提示。
+
+```
+Pre-parse  38 of 40 test files have no tests matching -t
+           ~4.20s faster with --preParse — skips these files without running them
+           learn more: https://vitest.dev/config/preparse
+```
+
+如果显式设置了 `preParse`，即使值为 `false`，也不会输出此提示。如果只想关闭这条提示，请将 `experimental.diagnostics.preParse` 设为 `false`。

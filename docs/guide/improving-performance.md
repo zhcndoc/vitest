@@ -153,7 +153,9 @@ Vitest 支持 Node 的[磁盘编译缓存](https://nodejs.org/api/cli.html#node_
 NODE_COMPILE_CACHE=node_modules/.cache/node-compile-cache vitest
 ```
 
-首次使用空目录运行时，需要为序列化已编译模块付出开销，因此只有在该目录能在多次运行之间保留时，启用此功能才值得：例如本地运行，或会缓存该目录的 CI 流水线。`NODE_DISABLE_COMPILE_CACHE=1` 会完全禁用缓存，其优先级高于 `NODE_COMPILE_CACHE`。
+使用空目录首次运行需要承担序列化已编译模块的开销，因此只有在多次运行之间能保留该目录时才应设置 `NODE_COMPILE_CACHE`，例如在本地运行或在会缓存该目录的 CI 流水线中运行时。`NODE_DISABLE_COMPILE_CACHE=1` 会完全禁用缓存，其优先级高于 `NODE_COMPILE_CACHE`。
+
+在 Linux 上，如果没有设置 `NODE_COMPILE_CACHE`，且某个项目运行的测试文件数至少是 [`maxWorkers`](/config/maxworkers) 的 10 倍，Vitest 会为隔离的 `forks` 工作进程启用临时编译缓存。每个测试文件都在新进程中运行，因此后续进程可以复用先前进程编译的代码。Vitest 会在退出时删除此缓存。设置 `NODE_DISABLE_COMPILE_CACHE=1` 可关闭它。在 macOS 和 Windows 上，写入大量小型缓存文件可能拖慢运行速度，因此 Vitest 不会在这两个系统上启用此功能。
 
 请注意，启用 `v8` 覆盖率提供程序时，Vitest 会自动在工作线程中禁用编译缓存——V8 序列化缓存脚本时不会包含精确覆盖率所依赖的源代码位置信息。
 
@@ -200,6 +202,10 @@ vitest run --reporter=blob --shard=3/3 # 第 3 台机器
 ```sh
 vitest run --merge-reports
 ```
+
+::: tip
+如果没有设置种子，每个分片都会生成自己的种子。若要让所有分片使用同一个种子，请为每个分片传入相同的 [`--seed`](/config/seed#seeds-in-ci)，例如提交哈希。
+:::
 
 当在多个环境中运行相同的分片时，请设置 `VITEST_BLOB_LABEL` 环境变量，以便合并后的报告可以分别显示它们：
 

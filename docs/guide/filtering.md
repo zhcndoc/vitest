@@ -17,10 +17,10 @@ Vitest 提供了多种过滤测试的方式：命令行、测试文件内部以�
 vitest utils.test.ts -t "handles empty input"
 ```
 
-或者，你可以使用 [`--experimental.preParse`](/config/experimental#experimental-preparse) 标志，它会在不完全执行测试文件的情况下解析测试名称：
+你也可以使用 [`--preParse`](/config/preparse) 标志，通过解析测试文件查找测试名称，无需完整执行这些文件。
 
 ```bash
-vitest --experimental.preParse -t "handles empty input"
+vitest --preParse -t "handles empty input"
 ```
 
 :::
@@ -58,6 +58,8 @@ vitest utils -t "handles empty input"
 ```
 
 这只会运行在匹配 `utils` 的文件中，且测试名称匹配 `"handles empty input"` 的测试。
+
+如果没有测试匹配该模式，Vitest 会建议名称相近的测试，并以退出码 1 结束。使用 [`--passWithNoTests`](/config/passwithnotests) 可改为以退出码 0 结束，例如在 monorepo 中对每个包运行相同命令时。
 
 ## 按行号过滤
 

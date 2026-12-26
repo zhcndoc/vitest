@@ -1,5 +1,6 @@
 ---
 title: 仅运行受影响的测试 | 配方
+description: "使用 `--changed` 或 `--since-last-run` 仅运行受变更影响的测试。"
 ---
 
 # 仅运行受影响的测试

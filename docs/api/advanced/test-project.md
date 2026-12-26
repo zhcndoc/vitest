@@ -162,6 +162,24 @@ export default function setup({ provide }) {
 
 :::
 
+## createRandom <Version>5.2.0</Version> {#createrandom}
+
+```ts
+function createRandom(label: string, ...labels: string[]): RandomSource
+```
+
+返回一个[随机源](/api/random)。只要在此项目的测试中使用相同的标签，它产生的值就与 [`vi.createRandom`](/api/vi#vi-createrandom) 一样。你也可以在[全局设置文件](/config/globalsetup)中使用此方法。
+
+```js
+export default function setup({ createRandom, provide }) {
+  provide('adminEmail', `admin-${createRandom('admin').uint32()}@example.com`)
+}
+```
+
+::: warning
+根配置中的全局设置针对根项目运行，根项目的名称是空字符串。如果测试在有名称的[项目](/guide/projects)中运行，该全局设置中的 `createRandom` 与测试中的 `vi.createRandom` 会返回不同的值。请使用 `provide` 和 `inject` 将这些值传给测试。
+:::
+
 ## getProvidedContext
 
 ```ts

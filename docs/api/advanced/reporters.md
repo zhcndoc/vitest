@@ -21,6 +21,7 @@ Vitest 拥有自己的测试运行生命周期。这些由报告器的方法表�
           - [`onHookEnd(beforeEach)`](#onhookend)
           - [`onHookStart(afterEach)`](#onhookstart)
           - [`onHookEnd(afterEach)`](#onhookend)
+          - [`onTestCaseShrink`](#ontestcaseshrink) <Version>5.2.0</Version>
         - [`onTestCaseResult`](#ontestcaseresult)
       - [`onHookStart(afterAll)`](#onhookstart)
       - [`onHookEnd(afterAll)`](#onhookend)
@@ -346,3 +347,27 @@ function onTestCaseArtifactRecord(
 如果指定了路径，Vitest 会将其存储在单独的目录中（由 [`attachmentsDir`](/config/attachmentsdir) 配置），并修改 `path` 属性以引用它。
 
 注意：注解，[即使它们是基于此功能构建的](/api/advanced/artifacts#relationship-with-annotations)，也不会触发此钩子，并且出于向后兼容性的原因，直到下一个主要版本之前都不会出现在 `task.artifacts` 数组中。
+
+## onTestCaseShrink <Version>5.2.0</Version> {#ontestcaseshrink}
+
+```ts
+function onTestCaseShrink(
+  testCase: TestCase,
+  progress: TestShrinkProgress,
+): Awaitable<void>
+
+interface TestShrinkProgress {
+  // the count of runs so far
+  runs: number
+  // the count of random values of the simplest input so far
+  values: number
+  // the count of random values of the failed attempt
+  initialValues: number
+}
+```
+
+Vitest 在开始[缩减](/guide/seeded-tests/shrinking)失败测试的输入时调用此方法，随后每 100 毫秒最多调用一次。此方法仅在两次测试运行之间调用，因此运行较慢的测试上报频率也较低。每次缩减都会重新调用 `beforeEach`、`afterEach` 和 `aroundEach` 钩子，所以和重试时一样，Vitest 也会为每次运行调用 [`onHookStart`](#onhookstart) 和 [`onHookEnd`](#onhookend)。
+
+缩减期间的各次运行不会上报日志、注解和产物。只有最后一次运行会使用缩减后的输入重新执行测试，并调用 `onUserConsoleLog`、[`onTestCaseAnnotate`](#ontestcaseannotate) 和 [`onTestCaseArtifactRecord`](#ontestcaseartifactrecord)。
+
+缩减结束后，Vitest 会调用 [`onTestCaseResult`](#ontestcaseresult)，本次尝试的 [`shrink`](/api/advanced/test-case#attempts) 中会包含缩减结果。

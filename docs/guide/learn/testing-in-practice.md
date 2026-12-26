@@ -172,7 +172,7 @@ test('throws for empty string', () => {
 
 ### 非确定性值
 
-如果代码依赖于当前日期、随机数或 UUID 生成器，请在测试中模拟这些以确保可预测性。Vitest 提供了 [`vi.useFakeTimers()`](/api/vi#vi-usefaketimers) 和 [`vi.setSystemTime()`](/api/vi#vi-setsystemtime) 来控制测试中的时间。
+如果代码依赖当前日期、随机数或 UUID 生成器，请模拟这些依赖，让测试结果可预测。Vitest 提供 [`vi.useFakeTimers()`](/api/vi#vi-usefaketimers) 和 [`vi.setSystemTime()`](/api/vi#vi-setsystemtime) 来控制测试中的时间。对于随机数和 UUID，测试选项 [`fakeRandom`](/guide/seeded-tests/fake-random) 可以让 `Math.random()` 和 `crypto` 返回由种子生成的值，从而让使用相同种子的运行得到相同的值。
 
 ### 不要模拟什么
 

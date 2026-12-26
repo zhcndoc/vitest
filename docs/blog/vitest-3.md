@@ -132,9 +132,6 @@ $ vitest ./basic/foo.js:10
 
 我们重新设计了 `vitest/node` 提供的公共 API，并计划在下一个次要版本中移除实验性标签。此版本还包括涵盖所有暴露方法的全新文档。
 
-<img alt="Vitest API 文档" img-light src="/docs-api-light.png">
-<img alt="Vitest API 文档" img-dark src="/docs-api-dark.png">
-
 ## 破坏性变更
 
 Vitest 3 有一些小的破坏性变更，应该不会影响大多数用户，但我们建议升级前查看详细的[迁移指南](https://v3.vitest.dev/guide/migration)。

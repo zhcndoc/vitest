@@ -12,7 +12,7 @@ outline: deep
 你可以使用点表示法向 CLI 提供 sequence 选项：
 
 ```sh
-npx vitest --sequence.shuffle --sequence.seed=1000
+npx vitest --sequence.shuffle --seed=1000
 ```
 
 ## sequence.sequencer <CRoot />
@@ -126,17 +126,14 @@ Because file ordering is shared across [projects](/guide/projects), this option 
 
 如果你希望测试并行运行，可以通过此选项或 CLI 参数 [`--sequence.concurrent`](/guide/cli) 启用它。
 
-::: warning
-当你在 `sequence.concurrent` 和 `expect.requireAssertions` 设为 `true` 的情况下运行测试时，应使用[本地 expect](/guide/test-context#expect)，而不是全局的 `expect`。否则，在[某些情况下 (#8469)](https://github.com/vitest-dev/vitest/issues/8469)可能会产生假阴性。
-:::
+[测试上下文指南](/guide/test-context#concurrent-tests)介绍了并发测试在何种情况下需要使用测试上下文中的 `expect` 和钩子。
 
-## sequence.seed <CRoot />
+## sequence.seed <CRoot /> <Deprecated />
 
 - **类型:** `number`
-- **默认值:** `Date.now()`
 - **CLI:** `--sequence.seed=1000`
 
-设置随机化种子，如果测试按随机顺序运行。
+请改用 [`seed`](/config/seed)。如果未设置 `seed`，Vitest 会将此值用作 `seed`。如果两个选项都设置了，Vitest 会忽略 `sequence.seed`。Vitest 不会从解析后的配置中读取 `sequence.seed`。
 
 ## sequence.hooks
 

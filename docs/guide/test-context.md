@@ -38,19 +38,7 @@ it('math is easy', ({ expect }) => {
 })
 ```
 
-此 API 对于并发运行快照测试很有用，因为全局 expect 无法跟踪它们：
-
-```ts
-import { it } from 'vitest'
-
-it.concurrent('math is easy', ({ expect }) => {
-  expect(2 + 2).toMatchInlineSnapshot()
-})
-
-it.concurrent('math is hard', ({ expect }) => {
-  expect(2 * 2).toMatchInlineSnapshot()
-})
-```
+何时应该使用它来代替全局 `expect`，请参阅[并发测试](#concurrent-tests)。
 
 ### `skip`
 
@@ -111,6 +99,8 @@ test('annotations API', async ({ annotate }) => {
 - 以编程方式调用了 [`vitest.cancelCurrentRun`](/api/advanced/vitest#cancelcurrentrun)
 - 另一个测试在并行中失败，并且设置了 [`bail`](/config/bail) 标志
 
+每次[重试](/config/retry)和[重复运行](/config/repeats)测试时，都会获得一个新的信号。
+
 ```ts
 it('stop request when test times out', async ({ signal }) => {
   await fetch('/resource', { signal })
@@ -140,13 +130,68 @@ test('compare parsers', async ({ bench }) => {
 
 有关比较、基线和断言匹配器的完整文档，请参阅 [基准测试指南](/guide/benchmarking)。
 
+### `random` <Version>5.2.0</Version> {#random}
+
+一个使用当前测试种子的[随机源](/api/random)。使用相同的 [`seed`](/config/seed) 选项运行时会返回相同的值。[重试](/api/test#retry)时会再次得到相同的值，每次[重复运行](/api/test#repeats)则会得到不同的值。
+
+```ts
+import { expect, test } from 'vitest'
+
+test('a time survives a round trip through ISO text', ({ random }) => {
+  const time = random.int(0, Date.UTC(2100, 0, 1))
+  expect(Date.parse(new Date(time).toISOString())).toBe(time)
+})
+```
+
+所有方法请参阅 [Random API](/api/random)。有关重复运行和重放失败种子的说明，请参阅[种子测试](/guide/seeded-tests/)。
+
+::: warning
+如果你通过 [`test.extend`](#extend-test-context) 定义一个名为 `random` 的夹具，那么在使用 `random` 的测试、钩子和所有夹具中，你的夹具会替换内置值及其类型。该夹具自身接收到的仍是内置值。
+
+每次定义或覆盖此夹具时，Vitest 都会输出警告。在 Vitest 6 中，这一操作将抛出错误。
+:::
+
 ### `onTestFailed`
 
-绑定到当前测试的 [`onTestFailed`](/api/hooks#ontestfailed) 钩子。如果你并发运行测试并且需要仅针对此特定测试进行特殊处理，此 API 很有用。
+绑定到当前测试的 [`onTestFailed`](/api/hooks#ontestfailed) 钩子。
 
 ### `onTestFinished`
 
-绑定到当前测试的 [`onTestFinished`](/api/hooks#ontestfailed) 钩子。如果你并发运行测试并且需要仅针对此特定测试进行特殊处理，此 API 很有用。
+绑定到当前测试的 [`onTestFinished`](/api/hooks#ontestfinished) 钩子。
+
+## 并发测试 <Version>5.2.0</Version> {#concurrent-tests}
+
+在 Node.js 24 及更高版本中，Vitest 通过 [`AsyncLocalStorage`](https://nodejs.org/api/async_context.html#class-asynclocalstorage) 跟踪当前测试。因此，全局 `expect` 和全局钩子在[并发测试](/api/test#test-concurrent)中的工作方式与测试上下文提供的版本相同。以下各项均归属于发起相应操作的测试，即使该测试已超时也是如此。
+
+- 全局 `expect`，包括快照断言、`expect.soft`、[`expect.sometimes`](/api/expect#expect-sometimes)、`.resolves` 和 `.rejects`，`expect.assertions`、`expect.hasAssertions` 和 [`expect.requireAssertions`](/config/expect#expect-requireassertions) 检查，`expect.getState()` 和 `expect.setState()`，以及[自定义匹配器](/guide/extending-matchers#task)中的 `this.task`
+- [`onTestFinished`](/api/hooks#ontestfinished) 和 [`onTestFailed`](/api/hooks#ontestfailed) 等全局钩子
+- [模拟随机函数](/guide/seeded-tests/fake-random)的值，以及对 [`vi.useFakeRandom`](/api/vi#vi-usefakerandom) 和 [`vi.useRealRandom`](/api/vi#vi-userealrandom) 的调用
+- 控制台输出
+- 报告未处理错误时显示的测试名称
+- [`experimental.traceTimeline`](/config/experimental#experimental-tracetimeline) 中 `expect.poll`、`vi.waitFor` 和 `vi.waitUntil` 的各个步骤
+
+在测试之外运行的代码不属于任何测试，因此其控制台输出和错误仍可能显示最后启动的测试。这类代码包括跨测试共享的文件和工作线程[夹具](#fixture-scopes)、测试文件的顶层代码以及 [`setupFiles`](/config/setupfiles)。
+
+在 Node.js 22 和浏览器模式下，Vitest 只知道最后启动的是哪个测试。因此，在并发测试中或测试超时后，上述各项可能被归到错误的测试。请在这些环境的并发测试中使用测试上下文提供的 `expect`、`onTestFinished` 和 `onTestFailed`。
+
+```ts
+import { test } from 'vitest'
+
+test.concurrent('math is easy', ({ expect, onTestFinished }) => {
+  onTestFinished(() => console.log('math is easy finished'))
+  expect(2 + 2).toMatchInlineSnapshot()
+})
+
+test.concurrent('math is hard', ({ expect }) => {
+  expect(2 * 2).toMatchInlineSnapshot()
+})
+```
+
+在 Node.js 22 和浏览器模式下，模拟随机函数会在并发测试中抛出错误。此时请使用 [`context.random`](#random)。
+
+在 Node.js 22 中，Vitest 不跟踪当前测试，因为该版本中的 `AsyncLocalStorage` 依赖 Promise 钩子，会拖慢每个 Promise 的执行。
+
+<a id="extend-test-context"></a>
 
 ## 扩展测试上下文
 

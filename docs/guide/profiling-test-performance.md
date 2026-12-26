@@ -122,17 +122,15 @@ test('formatter works', () => {
 
 ## 文件导入
 
-有些模块加载就是需要很长时间。要识别哪些模块最慢，请在你的配置中启用 [`experimental.importDurations`](/config/experimental#experimental-importdurations)：
+有些模块的加载时间确实很长。要找出加载最慢的模块，请在配置中启用 [`importDurations`](/config/importdurations)。
 
 ```ts [vitest.config.ts]
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   test: {
-    experimental: {
-      importDurations: {
-        print: true,
-      },
+    importDurations: {
+      print: true,
     },
   },
 })
@@ -149,10 +147,10 @@ date-fns/index.js          500ms    500ms [████████████�
 src/utils/helpers.ts        10ms    120ms [████████░░░░░░░░░░░░]
 ```
 
-你也可以在不更改配置的情况下从 CLI 使用 `--experimental.importDurations.print`：
+你也可以直接在命令行中使用 `--importDurations.print`，无需修改配置。
 
 ```bash
-vitest --experimental.importDurations.print
+vitest --importDurations.print
 ```
 
 一旦你识别了慢速模块，有几种策略可以加速导入：
@@ -232,9 +230,7 @@ $ DEBUG=vitest:coverage vitest --run --coverage
   vitest:coverage Generate coverage total time 3521 ms
 ```
 
-这种性能分析方法非常适合检测被覆盖率提供者意外选取的大文件。
-例如，如果你的配置意外地将大型构建后的压缩 Javascript 文件包含在代码覆盖率中，它们应该出现在日志中。
-在这些情况下，你可能想要调整你的 [`coverage.include`](/config/coverage#coverage-include) 和 [`coverage.exclude`](/config/coverage#coverage-exclude) 选项。
+这种性能分析方法很适合找出被覆盖率提供程序意外选中的大文件。例如，如果配置中不小心将体积很大的压缩版 JavaScript 构建产物纳入了覆盖率统计，这些文件就会出现在日志中。这时可以调整 [`coverage.include`](/config/coverage#coverage-include) 和 [`coverage.exclude`](/config/coverage#coverage-exclude) 选项。
 
 ## 检查性能分析记录
 

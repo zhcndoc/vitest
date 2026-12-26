@@ -76,6 +76,11 @@ interface CachedTestFileResult {
    * It is not set if the failure happened outside of tests, for example in a hook or during collection.
    */
   failedTests?: string[]
+  /**
+   * The seed of the run that recorded the failure. `--last-failed` runs with this seed.
+   * It is set only if the file has a known failure.
+   */
+  seed?: string
 }
 ```
 
@@ -592,10 +597,12 @@ function disableCoverage(): void
 ## 获取种子 <Version>4.0.0</Version> {#getseed}
 
 ```ts
-function getSeed(): number | null
+function getSeed(): string
 ```
 
-如果测试以随机顺序运行，返回种子值。
+返回本次运行的种子，即 [`seed`](/config/seed) 选项的字符串值，或 Vitest 为本次运行生成的随机种子。
+
+在 Vitest 5.2 之前，此方法返回一个数字。如果测试未按随机顺序运行，则返回 `null`。
 
 ## experimental_parseSpecification <Version type="experimental">4.0.0</Version> <Experimental /> {#parsespecification}
 
@@ -652,10 +659,10 @@ function clearCache(): Promise<void>
 
 此方法自 Vitest 4.0.11 起以实验性方法 `experimental_clearCache` 的形式提供。
 
-## experimental_getSourceModuleDiagnostic <Version type="experimental">4.0.15</Version> <Experimental /> {#getsourcemodulediagnostic}
+## getSourceModuleDiagnostic <Version>5.2.0</Version> {#getsourcemodulediagnostic}
 
 ```ts
-export function experimental_getSourceModuleDiagnostic(
+function getSourceModuleDiagnostic(
   moduleId: string,
   testModule?: TestModule,
 ): Promise<SourceModuleDiagnostic>
@@ -710,6 +717,8 @@ export interface SourceModuleDiagnostic {
 ::: warning
 目前不支持 [浏览器](/guide/browser/) 模块。
 :::
+
+此方法自 Vitest 4.0.15 起以实验性方法 `experimental_getSourceModuleDiagnostic` 的形式提供。
 
 ## 创建报告 <Version>5.0.0</Version> {#createreport}
 

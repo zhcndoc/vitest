@@ -835,14 +835,14 @@ interface WhenOptions {
   onUnmatched?: 'throw' | 'passthrough' | ((...args: unknown[]) => unknown)
 }
 
-interface BehaviorOptions {
+interface WhenBehaviorOptions {
   times?: number
 }
 
 function when(spy: Mock, options?: WhenOptions): When
 ```
 
-在间谍上按参数定义行为，在 `when` 链持续期间替换其实现。
+在现有间谍上按参数定义行为，同时保留原有实现。条件行为的优先级高于间谍已配置的实现，包括通过 `mockImplementationOnce` 及其简写方法排队的实现。
 
 在返回的对象上调用 `.calledWith(...args)` 来指定要匹配的调用参数，然后链式调用一个或多个 `then*` 方法，以声明当使用这些参数调用时，间谍应该返回、抛出或解析什么。参数按深度相等进行匹配，并支持诸如 `expect.any()` 之类的非对称匹配器。参数的比较方式与 [`toEqual`](/api/expect#toequal) 相同。
 
@@ -872,7 +872,7 @@ expect(spy(2)).toBe('two')
 | `thenReject(error, options?)`  | 返回一个以 `error` 拒绝的 `Promise`。 |
 | `thenRejectOnce(error)`        | 只拒绝一次，之后回退。                |
 
-可选的 `times` 选项限制某个行为在耗尽之前可应用的次数。针对相同参数注册的行为按后进先出方式消耗：最近注册的行为优先尝试，一旦耗尽，较早注册的行为作为回退。
+可选的 `times` 选项限制一个操作在耗尽前可以生效多少次。同一行为下注册的操作按后进先出的顺序消耗。最后注册的操作最先使用，耗尽后再依次回退到之前注册的操作。没有 `times` 限制的操作会一直生效。
 
 ```ts
 const spy = vi.fn<(key: string) => string>()
@@ -887,11 +887,15 @@ expect(spy('theme')).toBe('dark')
 expect(spy('theme')).toBe('light') // 回退
 ```
 
-当使用未匹配任何已注册行为的参数调用时，间谍默认会回退到其原始实现。使用 `onUnmatched` 选项可更改此行为：
+如果某次调用不适用任何已注册的行为，间谍默认会按常规行为处理。常规行为包括排队中的实现、已配置的模拟实现，或通过 `vi.spyOn` 创建间谍时的原始方法。
 
-- `'passthrough'`（**默认**）：委托给间谍的原始实现
+使用 `onUnmatched` 选项可以改变此行为。
+
+- `'passthrough'`（**默认值**）继续检查上一个 `vi.when` 链。如果不存在，则回退到间谍的常规行为
 - `'throw'`：抛出一个列出未匹配参数的错误
-- 一个函数：使用未匹配的参数调用；其返回值将被使用
+- 函数会收到与间谍相同的参数和 `this` 值，其返回值将用作本次调用的结果
+
+如果同一个间谍上有多个生效的 `vi.when` 链，Vitest 会按注册顺序的逆序检查它们。没有适用行为的链仅在 `onUnmatched` 设置为 `'passthrough'` 时才会将调用交给更早的链。使用自定义处理程序或 `'throw'` 时，调用将由它们处理。
 
 ```ts
 const spy = vi.fn<(id: number) => string>()
@@ -904,7 +908,29 @@ expect(spy(1)).toBe('Alice')
 expect(() => spy(99)).toThrow() // 未为 99 定义行为
 ```
 
-`vi.when` 返回的 `When` 对象支持 [`toHaveBeenExhausted 断言](/api/expect#tohavebeenexhausted)，当所有已注册行为都被消耗后，该断言通过。
+由于 `vi.when` 保留了间谍的实现，你可以继续使用 `mockImplementation`、`mockReturnValue` 及相应的 `*Once` 方法进行配置。这些更改只作用于没有匹配的调用，已注册的条件行为不受影响。匹配的调用不会消耗间谍队列中的实现。
+
+```ts
+const spy = vi.fn((_key: string) => 'default')
+  .mockReturnValueOnce('once')
+
+vi.when(spy)
+  .calledWith('theme')
+  .thenReturn('dark')
+
+expect(spy('theme')).toBe('dark')
+expect(spy('other')).toBe('once')
+expect(spy('other')).toBe('default')
+
+spy.mockReturnValue('updated')
+
+expect(spy('theme')).toBe('dark')
+expect(spy('other')).toBe('updated')
+```
+
+调用 `mockClear` 会保留已注册的条件行为及其消耗状态。调用 `mockReset` 会移除该间谍上注册的所有条件行为。
+
+`vi.when` 返回的 `When` 对象支持 [`toHaveBeenExhausted` 断言](/api/expect#tohavebeenexhausted)。该链上所有已注册的操作都被消耗后，断言就会通过。次数有限的操作必须调用指定次数。不限次数的操作只需调用一次即可满足断言，之后仍然有效。
 
 ```ts
 const spy = vi.fn()
@@ -923,10 +949,10 @@ expect(w).toHaveBeenExhausted()
 ```
 
 ::: tip
-在支持 [显式资源管理](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Resource_management) 的环境中，你可以使用 `using` 代替 `const`，以便在包含块退出时自动恢复间谍的原始实现：
+在支持[显式资源管理](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Resource_management)的环境中，可用 `using` 替代 `const`，在退出所在代码块时自动移除该链的条件行为。间谍的实现及其他 `vi.when` 链注册的行为不受影响。
 
 ```ts
-const spy = vi.fn(() => 'original')
+const spy = vi.fn((_key: string) => 'original')
 
 {
   using w = vi.when(spy)
@@ -934,7 +960,7 @@ const spy = vi.fn(() => 'original')
     .thenReturn('mocked')
 
   expect(spy('hello')).toBe('mocked')
-} // ← 间谍的原始实现在此处恢复
+} // conditional behaviors are removed here
 
 expect(spy('hello')).toBe('original')
 ```
@@ -1219,6 +1245,8 @@ function useFakeTimers(config?: FakeTimersConfig): Vitest
 
 `now` 选项接受 `Date`、数字、`Temporal.Instant` 或 `Temporal.ZonedDateTime`。Vitest 会将 `ZonedDateTime` 表示的时刻用作模拟时间，并保持环境的时区不变。
 
+如果只想在某一个测试运行期间模拟计时器，请设置测试的 [`fakeTimers`](/api/test#faketimers) 选项。
+
 实现内部基于 [`@sinonjs/fake-timers`](https://github.com/sinonjs/fake-timers)。
 
 ::: tip
@@ -1234,6 +1262,15 @@ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 
 // 模拟除 setInterval 之外的所有计时器
 vi.useFakeTimers({ toNotFake: ['setInterval'] })
+```
+
+使用 `tickMode` 以 [`vi.setTimerTickMode()`](#vi-settimertickmode) 支持的某种模式启动模拟计时器。
+
+```ts
+vi.useFakeTimers({ tickMode: 'nextTimerAsync' })
+
+// advance timers by 50ms every 50ms of real time
+vi.useFakeTimers({ tickMode: 'interval', advanceTimeDelta: 50 })
 ```
 
 ### vi.setTimerTickMode <Version>4.1.0</Version> {#vi-settimertickmode}
@@ -1291,6 +1328,182 @@ function useRealTimers(): Vitest
 ```
 
 当计时器运行完后，你可以调用此方法将模拟的计时器返回到其原始实现。所有之前计划的计时器将被丢弃。
+
+## 随机值 {#random-values}
+
+### vi.useFakeRandom <Version>5.2.0</Version> {#vi-usefakerandom}
+
+```ts
+function useFakeRandom(): Vitest
+```
+
+将 `Math.random`、`crypto.getRandomValues` 和 `crypto.randomUUID` 替换为根据 [`seed`](/config/seed) 选项生成返回值的函数，直到调用 [`vi.useRealRandom()`](#vi-userealrandom)。在 Node.js 中，还会替换 `node:crypto` 中的 `randomBytes`、`randomFill`、`randomFillSync`、`randomInt` 和 `randomUUID`。
+
+可以用它测试调用了这些函数的代码，例如打乱元素顺序或生成 ID 的库。在自己的测试代码中，请使用 [`context.random`](/guide/test-context#random) 和 [`fakeRandom`](/api/test#fakerandom)。
+
+::: code-group
+
+```ts [src/cards.test.ts]
+import { expect, test, vi } from 'vitest'
+import { shuffleDeck } from './cards.js'
+
+test('a shuffled deck has every card', () => {
+  vi.useFakeRandom()
+  // `shuffleDeck` calls `Math.random()`, so a run with the same seed shuffles in the same way
+  expect(new Set(shuffleDeck()).size).toBe(52)
+})
+```
+
+```js [src/cards.js]
+export function shuffleDeck() {
+  const deck = Array.from({ length: 52 }, (_, card) => card)
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[deck[i], deck[j]] = [deck[j], deck[i]]
+  }
+  return deck
+}
+```
+
+:::
+
+- 如果只想在单个测试运行期间使用模拟函数，请设置测试的 [`fakeRandom`](/api/test#fakerandom) 选项。
+- 若要在模块加载之前替换这些函数，请设置 [`fakeRandom.enableGlobally`](/config/fakerandom#fakerandom-enableglobally)。如果库在加载时保留了真实函数的引用，它仍会返回真实值。
+
+生成的值取决于调用的位置。
+
+| 调用位置 | 种子 |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| 测试、测试的钩子及测试作用域的夹具 | 测试的种子。每次重试都从第一个值重新开始 |
+| 文件或工作线程作用域的夹具 | 夹具的种子，与最先使用它的是哪个测试无关 |
+| 套件的 `beforeAll`、`afterAll` 和 `aroundAll`，以及该套件各测试之间 | 套件的种子 |
+| 设置文件、文件顶层及其导入的模块 | 项目的种子。每个文件都从第一个值重新开始 |
+
+使用指南请参阅[模拟随机函数](/guide/seeded-tests/fake-random)。有关模拟函数无法复现的值，请参阅[限制与规则](/guide/seeded-tests/limits-and-rules#fake-random-functions)。
+
+在 Node.js 24 及更高版本中，每个[并发](/api/test#test-concurrent)测试和套件都会得到各自的值。在并发测试或套件中调用 `vi.useFakeRandom()` 和 `vi.useRealRandom()` 只会改变当前测试或套件使用的函数，直到其运行结束。
+
+::: warning
+在 Node.js 22 和浏览器模式下，Vitest 无法判断是哪个并发测试调用了这些函数，生成的值会取决于调用顺序。因此在这些环境的并发测试和套件中，模拟函数会抛出错误。请直接使用 `context.random`。详见[并发测试](/guide/test-context#concurrent-tests)。
+
+同时运行的钩子（参阅 [`sequence.hooks`](/config/sequence#sequence-hooks)）共享其所属测试的值，因此无论使用哪个 Node.js 版本，模拟函数在这些钩子中都会抛出错误。
+:::
+
+### vi.isFakeRandom <Version>5.2.0</Version> {#vi-isfakerandom}
+
+```ts
+function isFakeRandom(): boolean
+```
+
+如果 [`vi.useFakeRandom()`](#vi-usefakerandom) 已经替换了随机函数，则返回 `true`。
+
+### vi.useRealRandom <Version>5.2.0</Version> {#vi-userealrandom}
+
+```ts
+function useRealRandom(): Vitest
+```
+
+恢复被 [`vi.useFakeRandom()`](#vi-usefakerandom) 替换的函数。若要在每个测试之前恢复这些函数，请设置 [`restoreRandom`](/config/restorerandom)。
+
+### vi.createRandom <Version>5.2.0</Version> {#vi-createrandom}
+
+```ts
+function createRandom(label: string, ...labels: string[]): RandomSource
+```
+
+为没有测试上下文的代码返回一个[随机源](/api/random)，例如 `beforeAll` 等套件钩子、文件或工作线程作用域的夹具、设置文件以及模块顶层代码。在测试、测试的钩子和测试作用域的夹具中，请使用 [`context.random`](/guide/test-context#random)。在[全局设置文件](/config/globalsetup)中，请使用 [`project.createRandom`](/api/advanced/test-project#createrandom)。
+
+这些值只取决于 [`seed`](/config/seed) 选项、项目名称和标签。在项目的每个文件中，相同标签都会产生相同的值，即使设置了 [`isolate: false`](/config/isolate) 也一样。每次调用都从第一个值重新开始。对于必须不同的值，请使用不同标签。
+
+```ts
+import { beforeAll, vi } from 'vitest'
+
+beforeAll(async () => {
+  const random = vi.createRandom('products')
+  await db.products.insertMany(
+    Array.from({ length: 20 }, () => ({ price: random.int(1, 500) })),
+  )
+})
+```
+
+如果希望每个文件或套件中的值各不相同，请将套件名称添加为标签。`beforeAll` 和 `afterAll` 通过第二个参数 `task` 接收套件，`aroundAll` 则通过第三个参数接收套件。在文件顶层，任务就是文件本身。
+
+```ts
+beforeAll(async ({}, task) => {
+  // for example 'src/orders.test.ts > checkout'
+  const random = vi.createRandom('users', task.fullName)
+  // ...
+})
+```
+
+::: warning
+不要用 `import.meta.filename` 作为标签。它是绝对路径，因此在不同机器上会生成不同的值。`task.fullName` 以文件相对于[根目录](/config/root)的路径开头。
+:::
+
+完整示例请参阅[在共享数据库中使用种子数据](/guide/recipes/seeded-database)。
+
+### vi.addRandomAdapter <Version>5.2.0</Version> {#vi-addrandomadapter}
+
+```ts
+function addRandomAdapter<S, C = undefined>(adapter: RandomAdapter<S, C>): void
+
+interface RandomAdapter<S, C = undefined> {
+  // the name of the adapter in error messages
+  label: string
+  // returns `true` for the generators of the library
+  test: (value: unknown) => value is S
+  // makes a value. It gets its random values only from the methods of `random`
+  generate: (source: S, random: RandomSource) => RandomGenerated<C>
+  // returns simpler candidates of a value, the best first
+  shrink?: (source: S, value: unknown, context: C) => Iterable<RandomGenerated<C>>
+}
+
+// `context` can be left out if `C` accepts `undefined`
+interface RandomGenerated<C> {
+  value: unknown
+  context: C
+}
+```
+
+注册一个适配器，让 [`random.draw`](/api/random#draw) 能使用其他库的生成器生成值。请在[设置文件](/config/setupfiles)中调用此方法。
+
+```ts [vitest.setup.ts]
+import fc from 'fast-check'
+import { vi } from 'vitest'
+
+vi.addRandomAdapter({
+  label: 'fast-check',
+  test: (value): value is fc.Arbitrary<unknown> => value instanceof fc.Arbitrary,
+  generate: (arbitrary, random) => {
+    // ...
+  },
+  shrink: (arbitrary, value, context) => {
+    // ...
+  },
+})
+```
+
+完整的 fast-check 适配器请参阅[使用 fast-check 进行基于属性的测试](/guide/recipes/property-based-seed)。
+
+- `generate` 和 `shrink` 必须是同步函数，且相同输入必须产生相同结果。使用[重放记录](/guide/seeded-tests/kept-seeds#seeds)时，Vitest 会再次调用 `generate`，并按照记录中的缩减步骤操作。
+- 请在 `context` 中返回 `shrink` 缩减该值所需的所有数据。每个候选值都可以有自己的 `context`，供下一次调用 `shrink` 使用。
+- Vitest 可以直接用之前的 `value` 和 `context` 调用 `shrink`，无需再次调用 `generate`。请勿修改这两个参数，也不要依赖 `generate` 的副作用。
+- 提供 `shrink` 时，[缩减](/guide/seeded-tests/shrinking)只使用 `shrink` 给出的候选值来简化输入。它不会改变 `generate` 调用的 `random` 方法的返回值。
+- 如果没有提供 `shrink`，缩减就会改变 `generate` 所调用的 `random` 方法的返回值，与测试中其他调用的处理方式相同。例如，`random.int()` 返回更接近 0 的数字，`random.many()` 返回更少的元素。只有当 `generate` 使用这些结果构造值时，该值才会变得更简单。
+- 如果有多个适配器接受同一个生成器，则使用最后注册的适配器生成值。
+- 新注册的适配器会替换之前注册的具有相同 `label` 的适配器。
+
+`draw` 返回值的类型来自 `RandomDrawable` 接口。请在该接口中添加库的生成器类型。
+
+```ts
+import type fc from 'fast-check'
+
+declare module 'vitest' {
+  interface RandomDrawable<T> {
+    fastCheck: fc.Arbitrary<T>
+  }
+}
+```
 
 ## 杂项
 

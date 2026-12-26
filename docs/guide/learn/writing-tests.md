@@ -190,7 +190,7 @@ test.for([
 })
 ```
 
-传递给测试函数的第二个参数是 [Test Context](/guide/test-context)，它让你可以访问 fixtures、每个测试的 `expect` 以及其他工具。这在 [`test.concurrent`](/api/test#concurrent) 中尤其有用，因为并发测试会并行运行，而全局 `expect` 无法可靠地将快照与正确的测试关联起来。上下文作用域中的 `expect` 解决了这个问题：
+测试函数的第二个参数是[测试上下文](/guide/test-context)，可通过它访问夹具、各测试专用的 `expect` 和其他工具。例如，使用 [`test.concurrent`](/api/test#concurrent) 时
 
 ```js
 test.concurrent.for([

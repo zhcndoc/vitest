@@ -257,6 +257,8 @@ const specification = vitest.getRootProject().createSpecification(
 )
 ```
 
+<a id="syntax"></a>
+
 ### 语法
 
 你可以以不同方式组合标签。Vitest 支持这些关键字：

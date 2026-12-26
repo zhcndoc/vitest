@@ -155,7 +155,7 @@ export default defineConfig({
 
 否则，快照中会包含许多转义后的 `"` 字符。
 
-## 自定义快照匹配器 <Experimental /> <Version>4.1.3</Version> {#custom-snapshot-matcher}
+## 自定义快照匹配器 <Version>4.1.3</Version> {#custom-snapshot-matcher}
 
 Jest 从 `jest-snapshot` 导入快照工具。在 Vitest 中，请改用从 `vitest` 导入的 `Snapshots`：
 

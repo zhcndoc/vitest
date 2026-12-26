@@ -38,7 +38,7 @@ Vitest 使用不同的方法与 Node.js 进程通信。
 
 - 如果 Vitest 在工作线程内运行测试，它将通过 [消息端口](https://developer.mozilla.org/en-US/docs/Web/API/MessagePort) 发送数据
 - 如果 Vitest 使用子进程，数据将通过 [`process.send`](https://nodejs.org/api/process.html#processsendmessage-sendhandle-options-callback) API 作为序列化的 Buffer 发送
-- 如果 Vitest 在浏览器中运行测试，数据将使用 [flatted](https://npmx.dev/package/flatted) 包进行字符串化
+- 如果 Vitest 在浏览器中运行测试，数据将序列化为 JSON，所用格式可保留循环引用、`undefined`、`BigInt`、`Date`、`RegExp`、`Map`、`Set` 和 `Error`
 
 此属性也存在于 `json` 报告器中的每个测试上，因此请确保数据可以序列化为 JSON。
 

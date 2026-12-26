@@ -38,7 +38,7 @@ Vite 模块图中模块的 ID。通常，它是使用 posix 分隔符的绝对�
 
 ## testModule
 
-与规范关联的 [`TestModule`](/api/advanced/test-module) 实例。在 Vitest 将模块排入队列或解析模块之前（例如通过 [`experimental.preParse`](/config/experimental#experimental-preparse) 或 [`parseSpecifications`](/api/advanced/vitest#parsespecifications)），此值为 `undefined`。
+与该规范关联的 [`TestModule`](/api/advanced/test-module) 实例。Vitest 将模块加入队列或解析模块（例如通过 [`preParse`](/config/preparse) 或 [`parseSpecifications`](/api/advanced/vitest#parsespecifications)）之前，此值为 `undefined`。
 
 测试运行结束后，Vitest 仍会保留该模块。如果规范再次运行，在模块重新排入队列之前，此处会返回上一次运行的模块。
 

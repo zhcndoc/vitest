@@ -82,6 +82,8 @@ npx vite preview --outDir .vitest
 
 在浏览器中打开 Vite 输出的 URL。或者，也可以使用 [VS Code 集成浏览器](https://code.visualstudio.com/docs/debugtest/integrated-browser)直接打开 `.vitest/index.html`，无需预览服务器。
 
+<a id="share-as-a-single-file"></a>
+
 ### 以单个文件分享
 
 设置 `singleFile` 以生成自包含的 HTML 报告：
@@ -104,10 +106,26 @@ export default defineConfig({
 `singleFile` 有两个注意事项：
 
 - 由于所有内容都会内嵌，文件可能变得很大，打开速度慢、占用内存多，或超过产物查看器及静态主机的大小限制。
-- 覆盖率 HTML 报告目前不会内联，仍会作为单独文件保留。
+- 只有覆盖率 `html` 报告器也使用 `singleFile` 时，覆盖率报告才会嵌入其中。否则，报告会作为独立文件复制到 `<outputDir>/coverage` 中。
 
-如果测试套件包含许多或较大的附件，或需要将覆盖率报告一并打包，建议使用默认的多文件报告。
+如果套件包含大量附件或体积较大的附件，建议使用默认的多文件报告。
 :::
+
+如需将覆盖率报告包含在同一个文件中，请同时为覆盖率 `html` 报告器启用 `singleFile`。
+
+```ts [vitest.config.ts]
+export default defineConfig({
+  test: {
+    reporters: [
+      ['html', { singleFile: true }],
+    ],
+    coverage: {
+      enabled: true,
+      reporter: [['html', { singleFile: true }]],
+    },
+  },
+})
+```
 
 ### 查看 CI 报告
 
@@ -150,6 +168,10 @@ Vitest UI 会在实时 UI 和 HTML 报告中显示覆盖率结果。配置和用
 ## Trace 查看器
 
 启用 [`browser.traceView`](/guide/browser/trace-view) 后，Vitest UI 可以回放记录的浏览器交互。实时 UI 会在测试运行时持续显示 trace 条目，而 HTML 报告会保留记录，以便之后查看。
+
+## 种子 {#seeds}
+
+仪表板会显示运行种子。如果测试因[种子](/guide/seeded-tests/)而失败，报告会在每个错误下方显示种子详情，并提供复制重放命令的按钮。追踪视图会显示所选尝试的种子。实时 UI 和 HTML 报告显示的种子与终端中的相同。
 
 ## 模块图
 
@@ -197,15 +219,19 @@ Vitest UI 会在实时 UI 和 HTML 报告中显示覆盖率结果。配置和用
 <img alt="外部模块的模块信息视图" img-light src="/ui/light-module-info-external.png">
 <img alt="外部模块的模块信息视图" img-dark src="/ui/dark-module-info-external.png">
 
-如果模块是内联的，你将看到另外三个窗口：
+如果模块已内联，你将看到两个并排的窗口。
 
 - 源代码 (Source)：模块未更改的源代码
 - 转换后 (Transformed)：Vitest 使用 Vite 的 [module runner](https://vite.dev/guide/api-environment-runtimes#modulerunner) 执行的转换后的代码
-- 源代码映射 (Source Map (v3))：源代码映射
+
+如果模块有源码映射，点击顶部的“Source map”按钮即可将两个窗口切换为源码映射预览。将鼠标悬停在任一窗口中的一段代码上，可以高亮显示另一个窗口中与它对应的代码。点击代码可保持选中该映射，再次点击按钮即可返回普通视图。
+
+<img alt="模块信息视图中的源码映射预览" img-light src="/ui/light-module-info-source-map.png">
+<img alt="模块信息视图中的源码映射预览" img-dark src="/ui/dark-module-info-source-map.png">
 
 "Source" 窗口中的所有静态导入显示当前模块评估它们所花费的总时间。如果导入已经在模块图中被评估过，它将显示 `0ms`，因为那时它已被缓存。
 
-如果模块加载时间超过 [`danger` 阈值](/config/experimental#experimental-importdurations-thresholds)（默认：500ms），时间将显示为红色。如果模块加载时间超过 [`warn` 阈值](/config/experimental#experimental-importdurations-thresholds)（默认：100ms），时间将显示为橙色。
+如果模块加载时间超过 [`danger` 阈值](/config/importdurations#importdurations-thresholds)（默认为 500 毫秒），耗时会以红色显示。如果超过 [`warn` 阈值](/config/importdurations#importdurations-thresholds)（默认为 100 毫秒），耗时会以橙色显示。
 
 你可以点击导入源跳转到该模块并进一步遍历图（注意下方的 `./support/assertions/index.ts`）。
 
@@ -222,14 +248,12 @@ Vitest UI 会在实时 UI 和 HTML 报告中显示覆盖率结果。配置和用
 <img alt="内部模块的模块信息视图" img-dark src="/ui/dark-module-info-shadow.png">
 
 ::: tip
-如果你正在 Vitest 之上开发自定义集成，你可以使用 [`vitest.experimental_getSourceModuleDiagnostic`](/api/advanced/vitest#getsourcemodulediagnostic) 来检索此信息。
+如果你在 Vitest 之上开发自定义集成，可以使用 [`vitest.getSourceModuleDiagnostic`](/api/advanced/vitest#getsourcemodulediagnostic) 获取这些信息。
 :::
+
+<a id="import-breakdown"></a>
 
 ### 导入分解
-
-::: tip 反馈
-请在 [GitHub Discussion](https://github.com/vitest-dev/vitest/discussions/9224) 中留下关于此功能的反馈。
-:::
 
 模块图标签页还提供导入分解，列出加载时间最长的模块列表（默认前 10 个），按总时间排序。
 
@@ -240,6 +264,6 @@ Vitest UI 会在实时 UI 和 HTML 报告中显示覆盖率结果。配置和用
 
 分解显示模块列表，包含自身时间、总时间以及相对于加载整个测试文件所花费时间的百分比。
 
-如果至少有一个文件加载时间超过 [`danger` 阈值](/config/experimental#experimental-importdurations-thresholds)（默认：500ms），"显示导入分解" 图标将显示红色；如果至少有一个文件加载时间超过 [`warn` 阈值](/config/experimental#experimental-importdurations-thresholds)（默认：100ms），它将显示橙色。
+如果至少有一个文件的加载时间超过 [`danger` 阈值](/config/importdurations#importdurations-thresholds)（默认为 500 毫秒），“Show Import Breakdown”图标就会显示为红色。如果至少有一个文件的加载时间超过 [`warn` 阈值](/config/importdurations#importdurations-thresholds)（默认为 100 毫秒），则会显示为橙色。
 
-你可以使用 [`experimental.importDurations.limit`](/config/experimental#experimental-importdurationslimit) 来控制显示的导入数量。
+可使用 [`importDurations.limit`](/config/importdurations#importdurations-limit) 控制显示的导入项数量。

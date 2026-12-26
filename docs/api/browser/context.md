@@ -388,8 +388,8 @@ document.body.innerHTML = `
   <button>Visible</button>
 `
 const tree = utils.aria.generateAriaTree(document.body)
-const yaml = utils.aria.renderAriaNode(tree)
+const yaml = utils.aria.renderAriaTree(tree)
 console.log(yaml)
-// - 标题 "你好，世界！" [level=1]
-// - 按钮 "可见"
+// - heading "Hello, World!" [level=1]
+// - button "Visible"
 ```

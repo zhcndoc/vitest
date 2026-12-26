@@ -1031,7 +1031,7 @@ it('render basic', async () => {
 
 与 [`toMatchInlineSnapshot`](#toMatchInlineSnapshot) 相同，但期望值与 [`toThrow`](#tothrow) 相同。
 
-## toMatchAriaSnapshot <Version type="experimental">4.1.4</Version> <Experimental /> {#tomatcharisnapshot}
+## toMatchAriaSnapshot <Version>4.1.4</Version> {#tomatcharisnapshot}
 
 - **类型:** `() => void`
 
@@ -1051,7 +1051,7 @@ test('navigation accessibility', () => {
 })
 ```
 
-## toMatchAriaInlineSnapshot <Version type="experimental">4.1.4</Version> <Experimental /> {#tomatchariainlinesnapshot}
+## toMatchAriaInlineSnapshot <Version>4.1.4</Version> {#tomatchariainlinesnapshot}
 
 - **类型:** `(snapshot?: string) => void`
 
@@ -1950,10 +1950,6 @@ test('all assertions are called', async () => {
 })
 ```
 
-::: warning
-当在异步并发测试中使用 `assertions` 时，必须使用本地 [测试上下文](/guide/test-context) 中的 `expect` 以确保检测到正确的测试。
-:::
-
 ## expect.hasAssertions
 
 - **类型:** `() => void`
@@ -1992,6 +1988,46 @@ test('callback was called', async () => {
   await select(3)
 })
 ```
+
+## expect.sometimes <Version>5.2.0</Version> {#expect-sometimes}
+
+- **类型：** `(condition: boolean, label: string) => void`
+
+标记测试重复运行时必须覆盖的情况。在配置了 [`repeats`](/api/test#repeats) 的测试中，如果所有重复运行中以该 `label` 调用时的 `condition` 都为 `false`，Vitest 就会让测试失败。可用它检查[种子](/guide/seeded-tests/)是否覆盖了预期情况，例如消息丢失。
+
+```ts
+import type { RandomSource } from 'vitest'
+import { expect } from 'vitest'
+
+export class SimulatedNetwork implements Network {
+  private queue: Message[] = []
+
+  constructor(private random: RandomSource) {}
+
+  send(message: Message): void {
+    const lost = this.random.bool(0.01)
+    expect.sometimes(lost, 'a lost message')
+    if (!lost) {
+      this.queue.push(message)
+    }
+  }
+}
+```
+
+即使测试在每个种子下都能通过，实际覆盖的情况也可能比预期少。例如，模拟代码中的错误可能导致某种故障根本不会发生。如果所有重复运行都没有丢失消息，测试就会在首次使用此标签的调用处失败。
+
+<<< ../guide/seeded-tests/snippets/never-reached.ansi [输出]
+
+此时可以提高该情况发生的概率，或增加重复运行次数。
+
+- 使用相同标签的调用会一起统计，即使它们位于代码的不同位置。错误信息会指向第一次调用。
+- 如果未设置 `repeats` 或使用了 [`--replay-seed`](/guide/cli#replay-seed)，Vitest 就不会检查标签。单独运行 [`seeds`](/api/test#seeds) 和 [`examples`](/api/test#examples) 不会启用检查。在设置了 `repeats` 的测试中，它们与其他重复运行一样参与统计。
+- 只有调用时用到了某个标签，Vitest 才能知道它。如果所有运行都没有用某个标签调用 `expect.sometimes`，例如代码在调用前就已返回，Vitest 就不会报告该标签。
+- 失败种子的第二次运行和重试都参与统计。种子的[重放运行](/guide/seeded-tests/debugging#a-failure-that-does-not-repeat)和[缩减](/guide/seeded-tests/shrinking)期间的运行不会上报，因此不参与统计。
+
+::: warning
+在 Node.js 22 和浏览器模式中，请在[并发测试](/api/test#test-concurrent)中使用局部[测试上下文](/guide/test-context)提供的 `expect`，确保 Vitest 将该调用计入正确的测试。请参阅[并发测试](/guide/test-context#concurrent-tests)。
+:::
 
 ## expect.unreachable
 
@@ -2035,6 +2071,7 @@ test.each(errorDirs)('build 因 "%s" 失败', async (dir) => {
     }
   }
 })
+````
 
 ## expect.fail
 

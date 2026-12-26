@@ -148,6 +148,8 @@ export default defineConfig({
 
 ## 内置报告器
 
+<a id="default"></a>
+
 ### 默认报告器
 
 `default` 报告器会在底部显示正在运行的测试摘要及其状态。一旦某个套件通过，其状态将显示在摘要上方。
@@ -211,6 +213,8 @@ export default defineConfig({
    Duration  1.26s (transform 35ms, setup 1ms, collect 90ms, tests 1.47s, environment 0ms, prepare 267ms)
 ```
 
+<a id="verbose"></a>
+
 ### 详细报告器
 
 详细报告器在每个测试用例完成后打印该用例。它不会单独报告套件或文件。如果启用了 `--includeTaskLocation`，它还将在输出中包含每个测试的位置。与 `default` 报告器类似，你可以通过配置报告器来禁用摘要。
@@ -264,6 +268,8 @@ export default defineConfig({
    Start at  12:34:32
    Duration  1.26s (transform 35ms, setup 1ms, collect 90ms, tests 1.47s, environment 0ms, prepare 267ms)
 ```
+
+<a id="tree"></a>
 
 ### 树形报告器
 
@@ -354,6 +360,8 @@ export default defineConfig({
    Duration  1.26s (transform 35ms, setup 1ms, collect 90ms, tests 1.47s, environment 0ms, prepare 267ms)
 ```
 
+<a id="junit-reporter"></a>
+
 ### JUnit 报告器
 
 以 JUnit XML 格式输出测试结果报告。默认写入 `.vitest/junit/output.xml`。如需写入其他位置，可使用 [`outputFile`](/config/outputfile) 配置项或报告器自身的 `outputFile` 选项。若要改为直接打印到终端，请设置报告器的 [`stdout`](#reporter-output) 选项。
@@ -390,6 +398,29 @@ AssertionError: expected 5 to be 4 // Object.is equality
         </testcase>
     </testsuite>
 </testsuites>
+```
+
+如果测试因[种子](/guide/seeded-tests/failed-seeds)而失败，每个失败的种子都有一个对应的 `vitest.seed` 属性，种子详情位于第一个 `<failure>` 的末尾。测试套件的 `vitest.runSeed` 中包含本次运行的种子。下面是简化后的示例。
+
+```xml
+<testsuite name="src/queue.test.ts" tests="1" failures="1" errors="0" skipped="0">
+    <properties>
+        <property name="vitest.runSeed" value="0">
+        </property>
+    </properties>
+    <testcase classname="src/queue.test.ts" name="the queue keeps every job">
+        <properties>
+            <property name="vitest.seed" value="46f01f11a800ae42">
+            </property>
+        </properties>
+        <failure message="expected [ 63 ] to deeply equal [ 575, 63 ]" type="AssertionError">
+AssertionError: expected [ 63 ] to deeply equal [ 575, 63 ]
+
+     Failed  71 of 100 runs
+     Replay  vitest run src/queue.test.ts -t &apos;^the queue keeps every job$&apos; --seed 0 --replay-seed 46f01f11a800ae42
+        </failure>
+    </testcase>
+</testsuite>
 ```
 
 输出的 XML 包含嵌套的 `testsuites` → `testsuite` → `testcase` 标签。你可以使用以下选项自定义报告器行为：
@@ -463,6 +494,8 @@ export default defineConfig({
 })
 ```
 
+<a id="json-reporter"></a>
+
 ### JSON 报告器
 
 以与 Jest 的 `--json` 选项兼容的 JSON 格式生成测试结果报告。默认情况下，它会写入 `.vitest/json/output.json`。若要写到其他位置，请使用 [`outputFile`](/config/outputfile) 配置项或报告器自身的 `outputFile` 选项。若要改为输出到终端，请设置报告器的 [`stdout`](#reporter-output) 选项。
@@ -535,6 +568,28 @@ JSON 报告示例：
 自 Vitest 3 起，如果启用了覆盖率，JSON 报告器会在 `coverageMap` 中包含覆盖率信息。
 :::
 
+报告的 `runSeed` 中包含本次运行的种子。因[种子](/guide/seeded-tests/failed-seeds)而失败的测试，其断言结果中会有一个 `failedSeeds` 列表，每个失败种子对应一个条目。
+
+```json
+{
+  "seed": "46f01f11a800ae42",
+  "repeatIndex": 0,
+  "runs": 2,
+  "reproducedRuns": 2,
+  "command": "vitest run src/queue.test.ts -t '^the queue keeps every job$' --seed 0 --replay-seed 46f01f11a800ae42",
+  "failureIndex": 0
+}
+```
+
+| 字段 | 含义 |
+| --------------------------- | ----------------------------------------------------------------------------------------- |
+| `seed` | 失败种子 |
+| `repeatIndex` | 使用此种子的重复运行的索引 |
+| `runs`、`reproducedRuns` | 此种子的运行次数，以及因同一错误而失败的次数 |
+| `command` | 重放命令 |
+| `failureIndex` | 错误在 `failureMessages` 中的索引 |
+| `tape`、`example`、`shrink` | 如果进行了[缩减](/guide/seeded-tests/shrinking)，则包含缩减后的输入及缩减过程的统计数据 |
+
 每个断言结果中的 `meta` 字段可以通过 `filterMeta` 报告器选项进行过滤。它接收每个字段的键和值，并应返回一个假值以将该字段从报告中排除：
 
 ```ts
@@ -548,6 +603,8 @@ export default defineConfig({
   },
 })
 ```
+
+<a id="html-reporter"></a>
 
 ### HTML 报告器
 
@@ -572,6 +629,8 @@ export default defineConfig({
 ```
 
 :::
+
+<a id="tap-reporter"></a>
 
 ### TAP 报告器
 
@@ -614,6 +673,13 @@ not ok 1 - __tests__/test-file-1.test.ts # time=14.00ms {
         ok 2 - 4 - 2 should equal 2 # time=1.00ms
     }
 }
+```
+
+因[种子](/guide/seeded-tests/failed-seeds)而失败的测试会在错误信息之后以注释形式列出种子详情。
+
+```bash
+        # failed: 71 of 100 runs
+        # replay: vitest run src/queue.test.ts -t '^the queue keeps every job$' --seed 0 --replay-seed 46f01f11a800ae42
 ```
 
 ### TAP 扁平报告器
@@ -709,7 +775,7 @@ export default defineConfig({
 })
 ```
 
-GitHub Actions 报告器会自动生成一个包含测试结果概览的 [任务摘要](https://github.blog/news-insights/product-news/supercharging-github-actions-with-job-summaries/)。摘要包括测试文件和测试用例统计信息，并突出显示需要重试的不稳定测试。
+GitHub Actions 报告器会自动生成[作业摘要](https://github.blog/news-insights/product-news/supercharging-github-actions-with-job-summaries/)，概述测试结果。摘要包括测试文件和测试用例的统计信息以及运行种子，会突出显示需要重试的不稳定测试，并列出因[种子](/guide/seeded-tests/failed-seeds#seeds-in-reports)而失败的测试的重放命令。
 
 <img alt="GitHub Actions 任务摘要" img-dark src="/github-actions-job-summary-dark.png">
 <img alt="GitHub Actions 任务摘要" img-light src="/github-actions-job-summary-light.png">

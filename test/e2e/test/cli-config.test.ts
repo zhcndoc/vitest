@@ -20,9 +20,7 @@ it('correctly inherit from the cli', async () => {
       root: 'fixtures/workspace-flags',
       logHeapUsage: true,
       allowOnly: true,
-      sequence: {
-        seed: 123,
-      },
+      seed: 123,
       testTimeout: 5321,
       pool: 'forks',
       globals: true,
@@ -32,10 +30,8 @@ it('correctly inherit from the cli', async () => {
       testNamePattern: 'math',
       passWithNoTests: true,
       bail: 100,
-      experimental: {
-        importDurations: {
-          print: true,
-        },
+      importDurations: {
+        print: true,
       },
     },
   })
@@ -44,9 +40,7 @@ it('correctly inherit from the cli', async () => {
   expect(config).toMatchObject({
     logHeapUsage: true,
     allowOnly: true,
-    sequence: expect.objectContaining({
-      seed: 123,
-    }),
+    seed: '123',
     testTimeout: 5321,
     pool: 'forks',
     globals: true,
@@ -55,11 +49,9 @@ it('correctly inherit from the cli', async () => {
     repeats: 3,
     passWithNoTests: true,
     bail: 100,
-    experimental: {
-      importDurations: {
-        print: true,
-        limit: 10,
-      },
+    importDurations: {
+      print: true,
+      limit: 10,
     },
   })
   expect(config.testNamePattern?.test('math')).toBe(true)

@@ -34,12 +34,14 @@ export const coverageConfigDefaults: Required<Pick<CoverageOptions, FieldsWithDe
   excludeAfterRemap: false,
   processingConcurrency: Math.min(20, os.availableParallelism()),
   ignoreClassMethods: [],
+  mcdc: false,
   skipFull: false,
   watermarks: {
     statements: [50, 80],
     functions: [50, 80],
     branches: [50, 80],
     lines: [50, 80],
+    mcdc: [50, 80],
   },
   autoAttachSubprocess: false,
 }
@@ -61,6 +63,8 @@ export const configDefaults: Readonly<{
   mockReset: boolean
   unstubGlobals: boolean
   unstubEnvs: boolean
+  restoreRandom: boolean
+  fakeRandom: { enableGlobally: boolean }
   include: string[]
   exclude: string[]
   teardownTimeout: number
@@ -101,6 +105,8 @@ export const configDefaults: Readonly<{
   mockReset: false,
   unstubGlobals: false,
   unstubEnvs: false,
+  restoreRandom: false,
+  fakeRandom: { enableGlobally: false },
   include: defaultInclude,
   exclude: defaultExclude,
   teardownTimeout: 10000,

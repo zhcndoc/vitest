@@ -17,6 +17,21 @@ it('should fail', async () => {
   expect(stderr).toContain('globalSetup/error.ts:6:9')
 })
 
+it('reports the global setup error instead of "No test files found"', async () => {
+  const root = resolve(import.meta.dirname, '../fixtures/global-setup-fail')
+  const { stdout, exitCode, errorTree } = await runVitest({ root })
+
+  expect(exitCode).toBe(1)
+  expect(stdout).not.toContain('No test files found')
+  expect(errorTree()).toMatchInlineSnapshot(`
+    {
+      "__unhandled_errors__": [
+        "error",
+      ],
+    }
+  `)
+})
+
 it('fails with a non-zero exit code when teardown throws', async () => {
   const root = resolve(import.meta.dirname, '../fixtures/global-setup-teardown-fail')
   const { stderr, exitCode } = await runVitest({ root })
@@ -64,6 +79,54 @@ it('runs global setup/teardown', async () => {
         "setup file has been loaded without relative path prefix": "passed",
         "something has been added to global by setupFiles entry": "passed",
         "the process.env is injected correctly": "passed",
+      },
+    }
+  `)
+})
+
+it('resolves each importer to its own version of a dependency', async () => {
+  const { stderr, testTree } = await runInlineTests(
+    {
+      'node_modules/consumer/index.js': `export { version } from 'my-lib'`,
+      'node_modules/consumer/package.json': '{}',
+      'node_modules/consumer/node_modules/my-lib/package.json': JSON.stringify({ type: 'module' }),
+      'node_modules/consumer/node_modules/my-lib/index.js': `export const version = 1`,
+      'packages/my-lib/index.js': `export const version = 2`,
+      'packages/my-lib/package.json': '{}',
+      'dep1.ts': `export { version } from 'my-lib'`,
+      'dep2.ts': `export { version } from 'my-lib'`,
+      'global-setup.ts': ts`
+        import { symlinkSync } from 'node:fs'
+
+        export default async ({ provide }) => {
+          // a pnpm workspace link
+          symlinkSync(
+            new URL('./packages/my-lib', import.meta.url),
+            new URL('./node_modules/my-lib', import.meta.url),
+            'junction',
+          )
+          const consumer = await import('consumer')
+          const dep1 = await import('./dep1.ts')
+          const dep2 = await import('./dep2.ts')
+          provide('versions', [consumer.version, dep1.version, dep2.version])
+        }
+      `,
+      'basic.test.ts': ts`
+        import { expect, inject, test } from 'vitest'
+
+        test('versions', () => {
+          expect(inject('versions')).toEqual([1, 2, 2])
+        })
+      `,
+    },
+    { globalSetup: './global-setup.ts' },
+  )
+
+  expect(stderr).toBe('')
+  expect(testTree()).toMatchInlineSnapshot(`
+    {
+      "basic.test.ts": {
+        "versions": "passed",
       },
     }
   `)

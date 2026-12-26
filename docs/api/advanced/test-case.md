@@ -231,6 +231,8 @@ interface TestResultPassed {
 注意，处于 `passed` 状态的测试仍然可能附有错误——如果 `retry` 至少被触发过一次，就会发生这种情况。使用 [`attempts()`](#attempts) 可以查看每个错误来自哪次运行。
 :::
 
+失败种子[重放](#attempts)时产生的错误只记录在对应的重放尝试中，不计入 `errors`，因此每次失败运行的错误在 `errors` 中只出现一次。
+
 ## diagnostic
 
 ```ts
@@ -284,7 +286,7 @@ interface TestDiagnostic {
 function attempts(): ReadonlyArray<TestAttempt>
 ```
 
-测试每次运行的结果，按执行顺序排列。配置 [`retry`](/config/retry) 或 [`repeats`](/api/test#repeats) 时，测试会运行多次，并为每次运行生成一个条目。`result()` 只报告最终结果，并合并所有运行的错误；此处的每次尝试则分别保留自身的状态、错误和时序。
+按执行顺序列出测试每次运行的结果。配置 [`retry`](/config/retry) 或 [`repeats`](/api/test#repeats) 后，测试会运行多次，每次运行生成一个条目。`result()` 只报告最终结果，并合并除失败种子重放之外的所有运行错误。每次尝试则单独保留自己的状态、错误和耗时。
 
 ```ts
 interface TestAttempt {
@@ -313,6 +315,28 @@ interface TestAttempt {
    * The zero-based repeat index.
    */
   readonly repeatIndex: number
+  /**
+   * Whether the attempt is the second run of a failed seed. It is not a
+   * retry, although it has a `retryIndex` of 1. Its errors are only in this
+   * attempt, not in `result().errors`.
+   */
+  readonly replay: boolean
+  /**
+   * The seed of `context.random` as 16 hexadecimal digits, if the attempt
+   * used it or the functions of `vi.useFakeRandom()`.
+   */
+  readonly seed: string | undefined
+  /**
+   * The zero-based index of the entry in the `examples` option, if the
+   * attempt ran an example. The examples run before the other repeats, and an
+   * example has no seed.
+   */
+  readonly example: number | undefined
+  /**
+   * The result of shrinking: the simplest random input that fails in the same way.
+   * The errors of every run of the seed are the errors of that input.
+   */
+  readonly shrink: TestAttemptShrink | undefined
 }
 ```
 
@@ -326,6 +350,111 @@ interface TestAttempt {
 ]
 ```
 
+使用 [`repeats`](/api/test#repeats) 时，每次重复运行都有自己的种子。如果没有配置 `retry`，某次重复运行失败且使用了种子，Vitest 会再运行一次，检查它是否会因相同的错误而失败。此次重放带有 `replay: true` 和 `retryIndex: 1`，但不会计入 `diagnostic().retryCount`。重放产生的错误只记录在对应的尝试中，不计入 [`result().errors`](#result)。
+
+```ts
+[
+  { state: 'passed', retryIndex: 0, repeatIndex: 0, seed: 'aae92fc53aaa1d2e' },
+  { state: 'failed', retryIndex: 0, repeatIndex: 1, seed: '3fa2c9e1b07d5a44' },
+  { state: 'failed', retryIndex: 1, repeatIndex: 1, replay: true, seed: '3fa2c9e1b07d5a44' },
+  { state: 'passed', retryIndex: 0, repeatIndex: 2, seed: '5fd3dabb6d1efc9f' },
+]
+```
+
+[缩减](/guide/seeded-tests/shrinking)后，失败种子的最后一次运行带有 `shrink`，该种子的各次运行记录的都是缩减后输入所产生的错误。
+
+```ts
+[
+  {
+    state: 'failed',
+    retryIndex: 0,
+    repeatIndex: 0,
+    seed: '4b22ec81796e2c5c',
+    errors: [/* expected [] to deeply equal [ 501 ] */],
+  },
+  // the second run of the failed seed
+  {
+    state: 'failed',
+    retryIndex: 1,
+    repeatIndex: 0,
+    replay: true,
+    seed: '4b22ec81796e2c5c',
+    errors: [/* expected [] to deeply equal [ 501 ] */],
+    shrink: {
+      tape: 'AQEAAwKr1arVAtHf-sAH',
+      shrunk: true,
+      timedOut: false,
+      originalError: 'AssertionError: expected [ 142, 500, 432 ] to deeply equal [ 142, 891, 914, 546, 714, 500, 432 ]',
+      values: 3,
+      initialValues: 15,
+      runs: 163,
+      duration: 412,
+      calls: [{ text: 'jobs → [ 501 ]' }],
+      callCount: 1,
+      reproduced: true,
+      example: '{ jobs: [501] }',
+    },
+  },
+]
+```
+
+```ts
+interface TestAttemptShrink {
+  /**
+   * `'timeout'` if shrinking did not run, because the test timed out:
+   * each shrinking run can take the full timeout.
+   */
+  skipped?: 'timeout'
+  /**
+   * The random values of the shrunk input. Replay it with
+   * `--replay-seed <seed>:<tape>`, or keep it as `'<seed>:<tape>'` in
+   * `seeds`. Only an attempt that shrunk has it.
+   */
+  tape?: string
+  /** Whether shrinking found a simpler input that fails in the same way. */
+  shrunk: boolean
+  /** Shrinking stopped at the time limit, so a simpler input can exist. */
+  timedOut: boolean
+  /** The run was cancelled during shrinking, so a simpler input can exist. */
+  cancelled?: boolean
+  /** The first line of the first error of the failed attempt. */
+  originalError?: string
+  /** The count of random values of the shrunk input. */
+  values: number
+  /** The count of random values of the failed attempt. */
+  initialValues: number
+  /** The count of shrinking runs. */
+  runs: number
+  /** How long shrinking took, in milliseconds. */
+  duration: number
+  /**
+   * At most 10 random values of the shrunk input in the order of the calls:
+   * the value of each outer `span` and `many`, each other call, the call of
+   * each fake random function, and each fake timer that the seed changed.
+   * Above 10, the values that are not the simplest ones come first.
+   */
+  calls: {
+    /** The call with its arguments and its result. */
+    text: string
+    /** The place of a call without a label in the code. */
+    location?: { file: string; line: number; column: number }
+    /** The count of equal calls that follow each other at the same place. */
+    count?: number
+  }[]
+  /** The count of lines of the random values of the shrunk input. */
+  callCount: number
+  /** Whether the last run of the shrunk input failed in the same way. */
+  reproduced: boolean
+  /**
+   * The values of the outer `span` and `many` calls of the shrunk input as
+   * the text of an entry of the `examples` option, if the test read every
+   * random value in them and each value has a literal. A long entry has more
+   * lines.
+   */
+  example?: string
+}
+```
+
 ::: info
 如果测试尚未运行，`attempts()` 会返回空数组。
 :::
@@ -337,6 +466,8 @@ function annotations(): ReadonlyArray<TestAnnotation>
 ```
 
 测试执行期间通过 [`task.annotate`](/guide/test-context#annotate) API 添加的 [测试注解](/guide/test-annotations)。
+
+每条注解都带有添加它的那次[尝试](#attempts)的 `retryIndex` 和 `repeatIndex`。失败测试的输出只显示产生当前所示错误的那些尝试的注解。
 
 ## artifacts <Version type="experimental">4.0.11</Version> <Experimental /> {#artifacts}
 
@@ -361,3 +492,38 @@ function logs(): ReadonlyArray<UserConsoleLog>
 ```
 
 测试执行期间记录的控制台日志。
+
+```ts
+interface UserConsoleLog {
+  /**
+   * The printed text.
+   */
+  content: string
+  /**
+   * The stack trace of the console call. Set only when `printConsoleTrace` is enabled.
+   */
+  origin?: string
+  /**
+   * Whether the log comes from browser mode.
+   */
+  browser?: boolean
+  type: 'stdout' | 'stderr'
+  /**
+   * The id of the task that printed the log.
+   */
+  taskId?: string
+  /**
+   * Time in milliseconds when the log was printed.
+   */
+  time: number
+  size: number
+  /**
+   * The zero-based retry index of the attempt that printed the log.
+   */
+  retryIndex?: number
+  /**
+   * The zero-based repeat index of the attempt that printed the log.
+   */
+  repeatIndex?: number
+}
+```

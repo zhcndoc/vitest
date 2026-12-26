@@ -8,6 +8,7 @@ import { isContext, runInContext } from 'node:vm'
 import { resolve } from 'pathe'
 import { loadEnvironment } from '../../integrations/env/loader'
 import { distDir } from '../../paths'
+import { getEnvironmentPackageName } from '../../utils/environments'
 import { createCustomConsole } from '../console'
 import { ExternalModulesExecutor } from '../external-executor'
 import { emitModuleRunner } from '../listeners'
@@ -18,6 +19,7 @@ import {
   startVitestModuleRunner,
   VITEST_VM_CONTEXT_SYMBOL,
 } from '../moduleRunner/startVitestModuleRunner'
+import { setCurrentContextStore } from '../runner/test-state'
 import { setupEnv } from '../setup-common'
 import { provideWorkerState } from '../utils'
 import { CodeCache } from '../vm/code-cache'
@@ -64,7 +66,7 @@ export async function runVmTests(
 
   if (!environment.setupVM) {
     const envName = ctx.environment.name
-    const packageId = envName[0] === '.' ? envName : `vitest-environment-${envName}`
+    const packageId = envName[0] === '.' ? envName : getEnvironmentPackageName(envName)
     throw new TypeError(
       `Environment "${ctx.environment.name}" is not a valid environment. ` +
         `Path "${packageId}" doesn't support vm environment because it doesn't provide "setupVM" method.`,
@@ -116,6 +118,15 @@ export async function runVmTests(
   const initialContextKeys = captureContextKeys(context)
 
   provideWorkerState(context, state)
+
+  if (traces.isEnabled()) {
+    shareOpenTelemetryApi(context)
+  }
+
+  // install the store in this copy of test-state too, for the console and the error listeners
+  if (state.currentContext) {
+    setCurrentContextStore(state.currentContext)
+  }
 
   context.console = state.config.disableConsoleIntercept ? console : createCustomConsole(state)
 
@@ -191,6 +202,22 @@ export async function runVmTests(
     await moduleRunner.close()
     stripDisposedContext(context, initialContextKeys)
     setActiveVmExecutor(undefined)
+  }
+}
+
+// lets `@opentelemetry/api` inside the context see the SDK registered by the worker.
+// the global registry is documented, but its key is internal:
+// https://github.com/open-telemetry/opentelemetry-js/tree/api/v1.10.0/api#version-compatibility
+// https://github.com/open-telemetry/opentelemetry-js/blob/api/v1.10.0/api/src/internal/global-utils.ts#L16-L18
+function shareOpenTelemetryApi(context: Context): void {
+  for (const key of Object.getOwnPropertySymbols(globalThis)) {
+    if (key.description?.startsWith('opentelemetry.js.api.')) {
+      Object.defineProperty(context, key, {
+        value: Reflect.get(globalThis, key),
+        configurable: true,
+        writable: true,
+      })
+    }
   }
 }
 

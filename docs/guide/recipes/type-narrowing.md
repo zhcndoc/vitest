@@ -1,5 +1,6 @@
 ---
 title: 测试中的类型收窄 | 诀窍
+description: "使用 `expect.assert` 收窄可能为 `null` 或 `undefined` 的值的类型，无需类型断言。"
 ---
 
 # 测试中的类型收窄

@@ -17,8 +17,8 @@ import { createFileTask, getTasks } from '../../../../vitest/src/utils/tasks'
 import { ui } from '../../composables/api'
 import { ENTRY_URL, isReport } from '../../constants'
 import { parseError } from '../error'
-import { activeFileId } from '../params'
-import { testRunState, unhandledErrors } from './state'
+import { activeFileId, selectedTest } from '../params'
+import { runSeeds, testRunState, unhandledErrors } from './state'
 import { createStaticClient } from './static'
 import { createWsClient } from './ws'
 
@@ -72,6 +72,9 @@ function createVitestClient(): VitestClient {
         onFinished(_files, errors, _coverage, executionTime) {
           explorerTree.endRun(executionTime)
           unhandledErrors.value = (errors || []).map(parseError)
+          client.rpc.getRunSeeds().then((seeds) => {
+            runSeeds.value = seeds
+          })
         },
         onFinishedReportCoverage() {
           // reload coverage iframe
@@ -97,6 +100,10 @@ export const availableProjects = computed(
 export const current = computed(() => {
   const currentFileId = activeFileId.value
   return currentFileId ? findById(currentFileId) : undefined
+})
+export const selectedTask = computed(() => {
+  const task = selectedTest.value && client.state.idMap.get(selectedTest.value)
+  return task && task.file.id === activeFileId.value ? task : current.value
 })
 export const currentLogs = computed(
   () =>
@@ -193,11 +200,13 @@ watch(
     ws.addEventListener('open', async () => {
       status.value = 'OPEN'
       client.state.filesMap.clear()
-      let [files, _config, errors] = await Promise.all([
+      let [files, _config, errors, seeds] = await Promise.all([
         client.rpc.getFiles(),
         client.rpc.getConfig(),
         client.rpc.getUnhandledErrors(),
+        client.rpc.getRunSeeds(),
       ])
+      runSeeds.value = seeds
       config.value = _config
       if (_config.standalone) {
         const filenames = await client.rpc.getTestFiles()

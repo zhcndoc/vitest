@@ -32,7 +32,7 @@ test.describe('ui', () => {
 
   test.beforeEach(async ({ page }) => {
     await page.goto(baseURL)
-    await assertTestCounts(page, { pass: 15, fail: 0 })
+    await assertTestCounts(page, { pass: 18, fail: 0 })
   })
 
   test('basic', async ({ page }) => {
@@ -41,6 +41,10 @@ test.describe('ui', () => {
 
   test('viewport', async ({ page }) => {
     await testViewport(page)
+  })
+
+  test('step in helper does not open editor', async ({ page }) => {
+    await testHelperStep(page)
   })
 
   test('popover', async ({ page }) => {
@@ -73,6 +77,8 @@ test.describe('ui', () => {
 
   test('attempts', async ({ page }) => {
     await testAttempts(page)
+    await testAttemptSeeds(page)
+    await testAttemptExample(page)
   })
 
   test('persists selection in URL', async ({ page }) => {
@@ -97,6 +103,10 @@ test.describe('ui', () => {
 
   test('aria snapshot', async ({ page }) => {
     await testAriaSnapshot(page)
+  })
+
+  test('playback', async ({ page }) => {
+    await testPlayback(page)
   })
 })
 
@@ -134,7 +144,7 @@ test.describe('html reporter', () => {
 
   test.beforeEach(async ({ page }) => {
     await page.goto(baseURL)
-    await assertTestCounts(page, { pass: 15, fail: 0 })
+    await assertTestCounts(page, { pass: 18, fail: 0 })
   })
 
   test('basic', async ({ page }) => {
@@ -175,6 +185,8 @@ test.describe('html reporter', () => {
 
   test('attempts', async ({ page }) => {
     await testAttempts(page)
+    await testAttemptSeeds(page)
+    await testAttemptExample(page)
   })
 
   test('persists selection in URL', async ({ page }) => {
@@ -241,6 +253,35 @@ async function testAriaSnapshot(page: Page) {
   await expect(traceFrame.getByTestId('trace-view-highlight')).toBeVisible()
 }
 
+async function testHelperStep(page: Page) {
+  const openInEditorRequests: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/__open-in-editor')) {
+      openInEditorRequests.push(request.url())
+    }
+  })
+
+  const traceView = page.getByTestId('trace-view')
+  await openExplorerItem(page, 'helper-mark')
+  const traceSteps = traceView.getByTestId('trace-step')
+  const traceStepNames = traceView.getByTestId('trace-step-name')
+  await expect
+    .poll(() => traceStepNames.allInnerTexts())
+    .toEqual(['Render in test', 'Render in helper', 'test finished'])
+
+  // step located in the test file switches to the editor view
+  await traceSteps.nth(0).click()
+  await expect(page.getByTestId('btn-code')).toHaveAttribute('aria-pressed', 'true')
+  const activeLine = page.getByTestId('editor').locator('.CodeMirror-activeline')
+  await expect(activeLine).toContainText('Render in test')
+
+  // step located in another file only updates the trace view
+  await traceSteps.nth(1).click()
+  await expect(traceSteps.nth(1)).toHaveAttribute('aria-selected', 'true')
+  await expect(activeLine).toContainText('Render in test')
+  expect(openInEditorRequests).toEqual([])
+}
+
 async function testBasic(page: Page) {
   // selecting test case opens trace viewer
   const traceView = page.getByTestId('trace-view')
@@ -255,9 +296,9 @@ async function testBasic(page: Page) {
     .toEqual(['Render simple', 'Render another', 'test finished'])
 
   // selecting steps should open source code view
-  await expect(page.getByTestId('btn-report')).toContainClass('tab-button-active')
+  await expect(page.getByTestId('btn-report')).toHaveAttribute('aria-pressed', 'true')
   await traceSteps.nth(0).click()
-  await expect(page.getByTestId('btn-code')).toContainClass('tab-button-active')
+  await expect(page.getByTestId('btn-code')).toHaveAttribute('aria-pressed', 'true')
   await expect(traceSteps.nth(0)).toBeFocused()
 
   // verify source location highlight
@@ -374,11 +415,11 @@ async function testZoom(page: Page) {
   await page.reload()
   await expectZoom(0.5)
 
-  // fit to the 599x196 replay pane is limited by height and persists across reloads
-  const fitScale = 196 / 600
+  // The 400x600 fixture is constrained by the replay pane's height.
+  const preview = traceView.getByRole('region', { name: 'Trace preview' })
+  const fitScale = (await preview.evaluate((el) => el.clientHeight)) / 600
   await zoomTrigger.click()
   await fitToPane.click()
-  await expect(zoomTrigger).toHaveText('33%')
   await expectZoom(fitScale)
   await page.reload()
   await expectZoom(fitScale)
@@ -539,7 +580,11 @@ async function testAttempts(page: Page) {
 
   await expect(traceView).toBeVisible()
   const attemptSelect = traceView.getByRole('combobox', { name: 'Trace attempt' })
-  await expect(attemptSelect.locator('option')).toHaveText(['Initial run', 'Retry 1', 'Retry 2'])
+  await expect(attemptSelect.locator('option')).toHaveText([
+    'Initial run',
+    '1st retry',
+    '2nd retry',
+  ])
 
   await expect(attemptSelect).toHaveValue('0:0')
   await expect(traceFrame.getByText('retryCount: 0')).toBeVisible()
@@ -555,6 +600,39 @@ async function testAttempts(page: Page) {
   await attemptSelect.selectOption('0:2')
   await expect(traceFrame.getByText('retryCount: 2')).toBeVisible()
   await expect(traceFrame.getByText('repeatCount: 0')).toBeVisible()
+}
+
+// each attempt shows its seed, also a repeat that passed on its first run
+async function testAttemptSeeds(page: Page) {
+  await openExplorerItem(page, 'seeded repeated test')
+
+  const traceView = page.getByTestId('trace-view')
+  const attemptSelect = traceView.getByRole('combobox', { name: 'Trace attempt' })
+  const seed = traceView.getByTestId('trace-attempt-seed')
+  await expect(attemptSelect.locator('option')).toHaveText(['Initial run', '1st repeat'])
+
+  await expect(seed).toHaveText(/^\s*Seed [0-9a-f]{16}\s*$/)
+  const initialSeed = await seed.textContent()
+  await attemptSelect.selectOption('1:0')
+  await expect(seed).toHaveText(/^\s*Seed [0-9a-f]{16}\s*$/)
+  await expect(seed).not.toHaveText(initialSeed!)
+  // a passed attempt has no replay command to copy
+  await expect(traceView.getByRole('button', { name: 'Copy the replay command' })).toHaveCount(0)
+}
+
+// the example runs before the initial run, and it has no seed
+async function testAttemptExample(page: Page) {
+  await openExplorerItem(page, 'test with an example')
+
+  const traceView = page.getByTestId('trace-view')
+  const attemptSelect = traceView.getByRole('combobox', { name: 'Trace attempt' })
+  const seed = traceView.getByTestId('trace-attempt-seed')
+  await expect(attemptSelect.locator('option')).toHaveText(['1st example', 'Initial run'])
+
+  await expect(attemptSelect).toHaveValue('0:0')
+  await expect(seed).toHaveCount(0)
+  await attemptSelect.selectOption('1:0')
+  await expect(seed).toHaveText(/^\s*Seed [0-9a-f]{16}\s*$/)
 }
 
 async function testNested(page: Page) {
@@ -574,6 +652,70 @@ async function testNested(page: Page) {
       'Sibling mark',
       'test finished',
     ])
+}
+
+async function testPlayback(page: Page) {
+  await openExplorerItem(page, 'nested')
+
+  const traceView = page.getByTestId('trace-view')
+  const traceSteps = traceView.getByTestId('trace-step')
+  const toggle = traceView.getByTestId('trace-playback-toggle')
+  const cursor = traceView.getByTestId('trace-playback-cursor')
+  const speed = traceView.getByRole('slider', { name: 'Playback speed' })
+  await expect(traceSteps).toHaveCount(7)
+  await expect(traceSteps.nth(0)).toHaveAttribute('aria-selected', 'true')
+  await expect(traceView.getByTestId('trace-playback-speed')).toHaveText('1x')
+  await expect(cursor).toBeHidden()
+
+  // the click step first shows the page before the click, while the cursor
+  // moves onto the button and clicks it
+  const traceFrame = traceView.frameLocator('iframe')
+  const leaf = traceFrame.getByRole('button', { name: 'Leaf' })
+  await toggle.click()
+  await expect(toggle).toHaveText('Pause')
+  await expect(traceSteps.nth(4)).toHaveAttribute('aria-selected', 'true')
+  await expect(leaf).toBeVisible()
+  await expect(cursor).toBeVisible()
+  const leafBox = (await leaf.boundingBox())!
+  await expect
+    .poll(async () => {
+      const box = (await cursor.boundingBox())!
+      return [Math.round(box.x), Math.round(box.y)]
+    })
+    .toEqual([
+      Math.round(leafBox.x + leafBox.width / 2),
+      Math.round(leafBox.y + leafBox.height / 2),
+    ])
+  await expect(traceView.getByTestId('trace-playback-click')).toHaveCount(1)
+
+  // then the page after the click, which removed the button
+  await expect(leaf).toBeHidden()
+  await expect(traceFrame.getByRole('button', { name: 'Sibling' })).toBeVisible()
+  await expect(traceSteps.nth(4)).toHaveAttribute('aria-selected', 'true')
+
+  // pause keeps the current step
+  await toggle.click()
+  await expect(toggle).toHaveText('Play')
+  await expect(cursor).toBeHidden()
+  await expect(traceView.getByTestId('trace-playback-click')).toHaveCount(0)
+  await expect(traceSteps.nth(4)).toHaveAttribute('aria-selected', 'true')
+  await expect(leaf).toBeHidden()
+
+  // resume faster and play until the last step
+  await speed.fill('4')
+  await expect(traceView.getByTestId('trace-playback-speed')).toHaveText('4x')
+  await toggle.click()
+  await expect(traceSteps.nth(6)).toHaveAttribute('aria-selected', 'true')
+  await expect(toggle).toHaveText('Play')
+  await expect(cursor).toBeHidden()
+
+  // playing from the last step restarts, and selecting a step stops it
+  await toggle.click()
+  await expect(traceSteps.nth(0)).toHaveAttribute('aria-selected', 'true')
+  await expect(toggle).toHaveText('Pause')
+  await traceSteps.nth(2).click()
+  await expect(toggle).toHaveText('Play')
+  await expect(traceSteps.nth(2)).toHaveAttribute('aria-selected', 'true')
 }
 
 async function testPersistsSelectionInURL(page: Page) {

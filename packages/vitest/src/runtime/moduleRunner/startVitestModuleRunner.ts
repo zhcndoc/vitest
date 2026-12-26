@@ -6,7 +6,6 @@ import type { Traces } from '../../utils/traces'
 import type { ExternalModulesExecutor } from '../external-executor'
 import type { CreateImportMeta } from './moduleRunner'
 import fs from 'node:fs'
-import { isBareImport } from '@vitest/utils/helpers'
 import { isBrowserExternal, isBuiltin, toBuiltin } from '../../utils/modules'
 import { splitSourceMap } from '../../utils/moduleSourceMap'
 import { isInspectorOpen } from '../inspector'
@@ -15,7 +14,7 @@ import { getCachedVitestImport } from './cachedResolver'
 import { unwrapId, VitestModuleEvaluator } from './moduleEvaluator'
 import { VitestMocker } from './moduleMocker'
 import { VitestModuleRunner } from './moduleRunner'
-import { removeQuery } from './utils'
+import { injectQuery, removeQuery, toModuleNotFoundError } from './utils'
 
 const { readFileSync } = fs
 
@@ -38,6 +37,10 @@ export interface ContextModuleRunnerOptions {
 
 const cwd = process.cwd()
 const isWindows = process.platform === 'win32'
+
+// vm pools fetch every module again for each test file, but the worker already reuses
+// the module's compiled script (`vmInlineScriptCache`), so its text is read only once
+const vmModuleFiles = new Map<string, ReturnType<typeof splitSourceMap>>()
 
 export function startVitestModuleRunner(options: ContextModuleRunnerOptions): VitestModuleRunner {
   const traces = options.traces
@@ -74,6 +77,17 @@ export function startVitestModuleRunner(options: ContextModuleRunnerOptions): Vi
           externalModulesExecutor: options.externalModulesExecutor,
         }
       : undefined
+
+  const moduleFiles = vm ? vmModuleFiles : undefined
+
+  const withModuleCode = (result: FetchCachedFileSystemResult) => {
+    let content = moduleFiles?.get(result.tmp)
+    if (!content) {
+      content = splitSourceMap(readFileSync(result.tmp, 'utf-8'))
+      moduleFiles?.set(result.tmp, content)
+    }
+    return { ...content, ...result }
+  }
 
   // A fresh worker pays one sequential `fetch` round-trip per module in its
   // test files' import graphs, even when the server has already processed
@@ -167,7 +181,7 @@ export function startVitestModuleRunner(options: ContextModuleRunnerOptions): Vi
           }
         }
 
-        const vitest = getCachedVitestImport(id, state)
+        const vitest = getCachedVitestImport(id, state().config.root)
         if (vitest) {
           return vitest
         }
@@ -193,11 +207,13 @@ export function startVitestModuleRunner(options: ContextModuleRunnerOptions): Vi
               return {
                 code: '',
                 file: null,
-                id: resolvedMock.id,
+                // each fetch replaces the meta of its node, so the placeholder needs its own id,
+                // the query keeps the file of the original module for the recorded dependencies
+                id: injectQuery(resolvedMock.id, '_vitest_mocked'),
                 url: resolvedMock.url,
                 invalidate: false,
                 // the module node outlives the test file, so it must not keep the mock factory alive
-                mockedModule: true,
+                mockedModule: resolvedMock.id,
               }
             }
           }
@@ -234,8 +250,7 @@ export function startVitestModuleRunner(options: ContextModuleRunnerOptions): Vi
             if (warmResult) {
               if ('tmp' in warmResult) {
                 try {
-                  const { code, sourceMap } = splitSourceMap(readFileSync(warmResult.tmp, 'utf-8'))
-                  return { code, sourceMap, ...warmResult }
+                  return withModuleCode(warmResult)
                 } catch {
                   // the tmp file is gone — fall back to a live fetch
                 }
@@ -250,26 +265,11 @@ export function startVitestModuleRunner(options: ContextModuleRunnerOptions): Vi
             rpc().fetch(id, importer, environment(), options, otelCarrier),
           )
           if ('cached' in result) {
-            const { code, sourceMap } = splitSourceMap(readFileSync(result.tmp, 'utf-8'))
-            return { code, sourceMap, ...result }
+            return withModuleCode(result)
           }
           return result
         } catch (cause: any) {
-          // rethrow vite error if it cannot load the module because it's not resolved
-          if (
-            (typeof cause === 'object' && cause != null && cause.code === 'ERR_LOAD_URL') ||
-            (typeof cause?.message === 'string' && cause.message.includes('Failed to load url')) ||
-            (typeof cause?.message === 'string' && cause.message.startsWith("Cannot find module '"))
-          ) {
-            const error = new Error(
-              `Cannot find ${isBareImport(id) ? 'package' : 'module'} '${id}'${importer ? ` imported from ${importer}` : ''}`,
-              { cause },
-            ) as Error & { code: string }
-            error.code = 'ERR_MODULE_NOT_FOUND'
-            throw error
-          }
-
-          throw cause
+          throw toModuleNotFoundError(cause, id, importer)
         } finally {
           resolvingModules.delete(rawId)
         }

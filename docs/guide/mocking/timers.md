@@ -4,6 +4,8 @@
 
 请参阅 [`vi.useFakeTimers` API 部分](/api/vi#vi-usefaketimers) 以获取更深入的详细 API 描述。
 
+如果只想在单个测试运行期间模拟计时器，请设置测试选项 [`fakeTimers`](/api/test#faketimers)。还可以让时钟从测试种子指定的时间开始。请参阅[模拟时间](/guide/seeded-tests/fake-time)。
+
 ## 示例
 
 ```js
@@ -57,7 +59,7 @@ Vitest 的一些 API 会等待条件满足。启用假计时器时，这些 API 
 
 ## 计时模式 {#tick-modes}
 
-默认情况下，只有显式推进计时器或运行上述 API 时，假计时器才会前进。[`vi.setTimerTickMode`](/api/vi#vi-settimertickmode) 可以让它们自动推进：
+默认情况下，只有你手动推进时间或运行上述某个 API 时，模拟计时器才会前进。使用 [`vi.setTimerTickMode`](/api/vi#vi-settimertickmode) 或 [`fakeTimers.tickMode`](/config/faketimers#faketimers-tickmode) 选项可以让它们自动前进。
 
 - `interval` 会按照真实时间间隔，以固定步长推进假时间，使其大致与真实时间同步。适用于某些状态只会短暂存在的代码。
 - `nextTimerAsync` 会在每个宏任务后运行下一个待处理计时器，因此一连串计时器几乎会连续触发。适用于最终会稳定下来的代码；但只短暂存在的状态可能会在断言或操作观察到它之前消失。

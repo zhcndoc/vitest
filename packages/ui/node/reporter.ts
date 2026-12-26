@@ -2,6 +2,7 @@ import type { SerializedError, TestAttachment } from 'vitest'
 import type {
   HTMLOptions,
   Reporter,
+  ResolvedCoverageOptions,
   RunnerTask,
   RunnerTestFile,
   TestModule,
@@ -11,7 +12,7 @@ import type { HTMLReportMetadata } from '../client/composables/client/static'
 import { existsSync, promises as fs, readFileSync } from 'node:fs'
 import { promisify } from 'node:util'
 import { gzip, constants as zlibConstants } from 'node:zlib'
-import { stringify } from 'flatted'
+import { stringifyStructured } from '@vitest/utils/serialize'
 import { dirname, relative, resolve } from 'pathe'
 import c from 'tinyrainbow'
 import { getSharedModuleGraphByProject } from '../../vitest/src/utils/graph'
@@ -24,6 +25,7 @@ export default class HTMLReporter implements Reporter {
   options: HTMLOptions
 
   private reporterDir!: string
+  private singleFileData?: Buffer
 
   constructor(options: HTMLOptions) {
     this.options = options
@@ -43,7 +45,7 @@ export default class HTMLReporter implements Reporter {
       await inlineAttachments(result.files)
     }
 
-    const rawData = stringify(result)
+    const rawData = stringifyStructured(result)
     const data = await gzipAsync(rawData, {
       level: zlibConstants.Z_BEST_COMPRESSION,
     })
@@ -51,6 +53,7 @@ export default class HTMLReporter implements Reporter {
     await fs.mkdir(this.reporterDir, { recursive: true })
 
     if (this.options.singleFile) {
+      this.singleFileData = data
       // write a single self-contained `<outputDir>/index.html`
       await handleIndexHtml({
         srcDir: distClientRoot,
@@ -95,8 +98,20 @@ export default class HTMLReporter implements Reporter {
   }
 
   async onFinishedReportCoverage(): Promise<void> {
-    if (this.ctx.config.coverage.enabled && this.ctx.config.coverage.htmlDir) {
-      const coverageHtmlDir = this.ctx.config.coverage.htmlDir
+    const coverage = this.ctx.config.coverage
+    if (coverage.enabled && coverage.htmlDir) {
+      const coverageHtmlDir = coverage.htmlDir
+      if (this.singleFileData && hasSingleFileCoverage(coverage.reporter)) {
+        // rewrite `<outputDir>/index.html` with the coverage report embedded
+        await handleIndexHtml({
+          srcDir: distClientRoot,
+          dstDir: this.reporterDir,
+          data: this.singleFileData,
+          singleFile: true,
+          coverageHtml: await fs.readFile(resolve(coverageHtmlDir, 'index.html'), 'utf-8'),
+        })
+        return
+      }
       const destCoverageDir = resolve(this.reporterDir, 'coverage')
       if (coverageHtmlDir === destCoverageDir) {
         // skip and preserve already generated coverage report.
@@ -126,6 +141,8 @@ async function serializeReportMetadata(
       codeTable: [],
       testModules: {},
     },
+    failureReports: {},
+    runSeeds: ctx._getRunSeeds(),
   }
 
   // dedupe based on project relative paths since
@@ -149,6 +166,12 @@ async function serializeReportMetadata(
 
   for (const testModule of testModules) {
     result.files.push(testModule.task)
+
+    for (const test of testModule.children.allTests()) {
+      if (test.task.result?.attempts?.some((attempt) => attempt.state === 'fail')) {
+        result.failureReports[test.id] = ctx._getTestFailureReport(test.task)
+      }
+    }
 
     const project = testModule.project
     const projectName = project.name
@@ -175,6 +198,7 @@ async function handleIndexHtml(options: {
   srcDir: string
   data: Buffer
   singleFile?: boolean
+  coverageHtml?: string
 }): Promise<void> {
   const indexHtmlFilePath = resolve(options.srcDir, 'index.html')
   let html = await fs.readFile(indexHtmlFilePath, 'utf-8')
@@ -184,6 +208,9 @@ async function handleIndexHtml(options: {
     html = await inlineHtmlAssets(indexHtmlFilePath, html)
     const base64 = options.data.toString('base64')
     metadataCode = `Promise.resolve((${uint8ArrayFromBase64.toString()})("${base64}"))`
+    if (options.coverageHtml != null) {
+      metadataCode += `;window.HTML_REPORT_COVERAGE=${JSON.stringify(options.coverageHtml).replace(/</g, '\\u003c')}`
+    }
   } else {
     const dataFile = 'html.meta.json.gz'
     await fs.writeFile(resolve(options.dstDir, 'ui', dataFile), options.data)
@@ -196,8 +223,14 @@ async function handleIndexHtml(options: {
     resolve(options.dstDir, 'index.html'),
     html.replace(
       '<!-- !LOAD_METADATA! -->',
-      `<script>window.HTML_REPORT_METADATA=${metadataCode}</script>`,
+      () => `<script>window.HTML_REPORT_METADATA=${metadataCode}</script>`,
     ),
+  )
+}
+
+function hasSingleFileCoverage(reporters: ResolvedCoverageOptions['reporter']): boolean {
+  return reporters.some(
+    ([name, options]) => name === 'html' && 'singleFile' in options && !!options.singleFile,
   )
 }
 

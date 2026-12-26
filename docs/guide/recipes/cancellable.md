@@ -1,5 +1,6 @@
 ---
 title: 可取消的测试资源 | 配方
+description: "Vitest 取消测试时，使用测试上下文的 `signal` 停止 `fetch` 请求、子进程或流。"
 ---
 
 # 可取消的测试资源

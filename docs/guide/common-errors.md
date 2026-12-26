@@ -151,6 +151,8 @@ vitest --pool=forks
 
 :::
 
+<a id="time-zone-does-not-change-in-worker-threads"></a>
+
 ## Worker 线程中的时区不会改变
 
 在 setup 文件或测试中设置 `process.env.TZ`，或通过 [`env`](/config/env) 设置 `TZ`，都不会影响 `pool: 'threads'` 和 `pool: 'vmThreads'` 中的 `Date`。Node.js 只有在主线程设置 `TZ` 时才会应用它。worker 线程虽然能在 `process.env` 中看到新值，但仍会沿用主进程的时区。
@@ -268,19 +270,19 @@ export default defineConfig({
 })
 ```
 
-你也可以使用 Vite 的 [`ssr.resolve.noExternal`](https://vite.dev/config/ssr-options#ssr-resolve-noexternal) 达到同样的目的。Vitest 会将 `ssr.resolve.noExternal` 合并到 [`server.deps.inline`](/config/server#server-deps-inline) 中，因此当该依赖还需要在 SSR 构建中由 Vite 打包时，这很有用：
+你也可以使用 Vite 的 [`ssr.noExternal`](https://vite.dev/config/ssr-options#ssr-noexternal) 达到同样的目的。Vitest 会将 `ssr.noExternal` 合并到 [`server.deps.inline`](/config/server#server-deps-inline) 中，因此如果某个依赖在 SSR 构建时也需要由 Vite 打包，可以使用这种方式。
 
 ```ts [vitest.config.js]
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   ssr: {
-    resolve: {
-      noExternal: ['wrapper-package', 'broken-package'],
-    },
+    noExternal: ['wrapper-package', 'broken-package'],
   },
 })
 ```
+
+不过，Vitest 会用每个模块的完整文件路径来匹配这些模式，而 Vite 使用包名。因此，`/^@scope\/pkg/` 这类限定开头的正则表达式在 Vitest 中永远不会匹配。`'pkg'` 这样的普通字符串还会匹配所有以它开头的包名，例如 `pkg-utils`。
 
 ## CommonJS 源码尚未得到完整支持
 

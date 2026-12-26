@@ -34,6 +34,9 @@ import ListItem from './ListItem.vue'
     >
     <ListItem>Jest-compatible mocking</ListItem>
     <ListItem
+      ><a href="/guide/seeded-tests/">种子测试</a>支持复现随机输入和缩减失败输入</ListItem
+    >
+    <ListItem
       ><a target="_blank" href="https://github.com/capricorn86/happy-dom" rel="noopener noreferrer"
         >happy-dom</a
       >

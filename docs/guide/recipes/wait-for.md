@@ -1,5 +1,6 @@
 ---
 title: 等待异步条件 | Recipes
+description: "使用 `expect.poll`、`vi.waitFor` 和 `vi.waitUntil` 等待条件成立，无需 `setTimeout`。"
 ---
 
 # 等待异步条件

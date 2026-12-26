@@ -1,5 +1,6 @@
 ---
 title: 扩展浏览器定位器 | 配方
+description: "使用 `locators.extend` 为应用的各个部分添加自定义定位器。"
 ---
 
 # 领域定位器

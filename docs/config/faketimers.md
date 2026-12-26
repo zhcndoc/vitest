@@ -7,7 +7,7 @@ outline: deep
 
 - **类型：** `FakeTimerConfig`
 
-使用 [`vi.useFakeTimers()`](/api/vi#vi-usefaketimers) 时，用于配置假计时器的选项。Vitest 的假计时器基于 [`@sinon/fake-timers`](https://npmx.dev/package/@sinonjs/fake-timers) 实现，并针对 Vitest 增加了额外选项和行为。
+使用 [`vi.useFakeTimers()`](/api/vi#vi-usefaketimers) 或测试选项 [`fakeTimers`](/api/test#faketimers) 时配置模拟计时器。Vitest 的模拟计时器基于 [`@sinon/fake-timers`](https://npmx.dev/package/@sinonjs/fake-timers)，并针对 Vitest 增加了专用选项和行为。
 
 ## fakeTimers.now
 
@@ -45,6 +45,15 @@ outline: deep
 
 调用 [`vi.runAllTimers()`](/api/vi#vi-runalltimers) 时将运行的计时器最大数量。
 
+## fakeTimers.tickMode <Version>5.2.0</Version> {#faketimers-tickmode}
+
+- **类型：** `'manual' | 'nextTimerAsync' | 'interval'`
+- **默认值：** `'manual'`（当 `shouldAdvanceTime` 为 `true` 时为 `'interval'`）
+
+模拟计时器启动时的[推进模式](/guide/mocking/timers#tick-modes)。效果等同于在调用 [`vi.useFakeTimers()`](/api/vi#vi-usefaketimers) 后立即调用 [`vi.setTimerTickMode()`](/api/vi#vi-settimertickmode)。`interval` 模式每次将计时器向前推进 [`advanceTimeDelta`](#faketimers-advancetimedelta) 毫秒。
+
+设置此选项后，`shouldAdvanceTime` 将被忽略。
+
 ## fakeTimers.shouldAdvanceTime
 
 - **类型：** `boolean`
@@ -57,7 +66,7 @@ outline: deep
 - **类型：** `number`
 - **默认值：** `20`
 
-仅在与 `shouldAdvanceTime: true` 一起使用时相关。真实系统时间每变化 advanceTimeDelta 毫秒，模拟时间就增加 advanceTimeDelta 毫秒。
+仅在使用 `shouldAdvanceTime: true` 或 `tickMode: 'interval'` 时生效。真实系统时间每经过 advanceTimeDelta 毫秒，模拟时间也会增加 advanceTimeDelta 毫秒。
 
 ## fakeTimers.shouldClearNativeTimers
 

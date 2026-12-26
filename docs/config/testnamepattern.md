@@ -37,6 +37,8 @@ describe('math', () => {
 })
 ```
 
+如果没有测试匹配该模式，Vitest 会输出名称相近的测试并以退出码 1 结束，除非设置了 [`passWithNoTests`](/config/passwithnotests)。使用 [`--shard`](/guide/cli#shard) 时，Vitest 只输出提示消息，因为匹配的测试可能在另一个分片中。
+
 ::: warning
 在 Vitest 5 之前，各部分使用单个空格（`math adds`）连接，以与 Jest 保持一致。详情请参阅[迁移指南](/guide/migration/#vitest-5)。
 :::

@@ -779,6 +779,10 @@ yarn add -D @chromatic-com/vitest
 pnpm add -D @chromatic-com/vitest
 ```
 
+```bash [vlt]
+vlt install -D @chromatic-com/vitest
+```
+
 :::
 
 然后，将插件添加到 Vitest 配置中：

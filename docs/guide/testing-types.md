@@ -154,6 +154,10 @@ pnpm run test
 bun test
 ```
 
+```bash [vlt]
+vlt run test
+```
+
 :::
 
 Vitest 使用 `tsc --noEmit` 或 `vue-tsc --noEmit`，具体取决于你的配置，因此你可以从管道中删除这些脚本。

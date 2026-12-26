@@ -1,8 +1,11 @@
 import type { RunnerTestFile, SerializedRootConfig } from 'vitest'
-import type { SharedModuleGraphByProject } from '../../../../vitest/src/types/general'
+import type {
+  SharedModuleGraphByProject,
+  TestFailureReport,
+} from '../../../../vitest/src/types/general'
 import type { VitestClient, VitestClientRpc } from './ws'
+import { parseStructured } from '@vitest/utils/serialize'
 import { decompressSync, strFromU8 } from 'fflate'
-import { parse } from 'flatted'
 import { reactive } from 'vue'
 import { StateManager } from './state'
 
@@ -20,6 +23,9 @@ export interface HTMLReportMetadata {
     codeTable: string[]
     testModules: { [projectName: string]: { [relativeModuleId: string]: number } }
   }
+  // the reports of tests with failed attempts
+  failureReports: Record<string, TestFailureReport>
+  runSeeds: string[]
 }
 
 function deserializeReportMetadata(metadata: HTMLReportMetadata) {
@@ -49,6 +55,17 @@ function deserializeReportMetadata(metadata: HTMLReportMetadata) {
     },
     getUnhandledErrors: async () => {
       return metadata.unhandledErrors
+    },
+    getRunSeeds: async () => {
+      return metadata.runSeeds ?? []
+    },
+    getFailureReports: async (testIds) => {
+      return Object.fromEntries(
+        testIds.flatMap((id) => {
+          const report = metadata.failureReports?.[id]
+          return report ? [[id, report]] : []
+        }),
+      )
     },
     readTestFile: async (id) => {
       return sourceCodes[id]
@@ -82,9 +99,9 @@ export function createStaticClient(): VitestClient {
     // for .gz files, causing the browser to auto-decompress before we process the raw gzip data.
     if (content.length >= 2 && content[0] === 0x1f && content[1] === 0x8b) {
       const decompressed = strFromU8(decompressSync(content))
-      metadata = parse(decompressed)
+      metadata = parseStructured(decompressed)
     } else {
-      metadata = parse(strFromU8(content))
+      metadata = parseStructured(strFromU8(content))
     }
     ctx.rpc = deserializeReportMetadata(metadata)
     ctx.ws.dispatchEvent(new Event('open'))

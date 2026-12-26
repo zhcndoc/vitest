@@ -49,6 +49,14 @@ export class V8CoverageProvider extends BaseCoverageProvider implements Coverage
   initialize(ctx: Vitest): void {
     this._initialize(ctx)
 
+    if (this.options.mcdc) {
+      ctx.logger.warn(
+        c.yellow(
+          `"coverage.mcdc" is supported only by the istanbul provider, MC/DC is not collected.`,
+        ),
+      )
+    }
+
     for (const project of ctx.projects) {
       if (project.isBrowserEnabled() && project.browser) {
         for (const [name, command] of Object.entries(commands)) {
@@ -271,13 +279,19 @@ export class V8CoverageProvider extends BaseCoverageProvider implements Coverage
           return true
         }
 
-        // SSR transformed import binding
+        // SSR transformed CJS interop import binding, e.g.
+        // const randomUUID = __vite_ssr_import_0__.default["randomUUID"];
         if (
           type === 'statement' &&
           node.type === 'VariableDeclarator' &&
           node.init &&
           node.init.type === 'MemberExpression' &&
+          node.init.computed &&
+          node.init.property.type === 'Literal' &&
           node.init.object.type === 'MemberExpression' &&
+          !node.init.object.computed &&
+          node.init.object.property.type === 'Identifier' &&
+          node.init.object.property.name === 'default' &&
           node.init.object.object.type === 'Identifier' &&
           node.init.object.object.name.startsWith('__vite_ssr_import_')
         ) {
@@ -308,16 +322,22 @@ export class V8CoverageProvider extends BaseCoverageProvider implements Coverage
 
         // CJS imports as ternaries - e.g.
         // const React = __vite__cjsImport0_react.__esModule ? __vite__cjsImport0_react.default : __vite__cjsImport0_react;
-        if (
-          type === 'branch' &&
-          node.type === 'ConditionalExpression' &&
-          node.test.type === 'MemberExpression' &&
-          node.test.object.type === 'Identifier' &&
-          node.test.object.name.startsWith('__vite__cjsImport') &&
-          node.test.property.type === 'Identifier' &&
-          node.test.property.name === '__esModule'
-        ) {
-          return true
+        // const React = !__vite__cjsImport0_react.__esModule ? __vite__cjsImport0_react : __vite__cjsImport0_react.default;
+        if (type === 'branch' && node.type === 'ConditionalExpression') {
+          const test =
+            node.test.type === 'UnaryExpression' && node.test.operator === '!'
+              ? node.test.argument
+              : node.test
+
+          if (
+            test.type === 'MemberExpression' &&
+            test.object.type === 'Identifier' &&
+            test.object.name.startsWith('__vite__cjsImport') &&
+            test.property.type === 'Identifier' &&
+            test.property.name === '__esModule'
+          ) {
+            return true
+          }
         }
 
         // CJS namespace imports wrapped in interop helper - e.g.

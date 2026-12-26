@@ -7,8 +7,8 @@ outline: deep
 
 - **类型：** `number | string`
 - **默认值：**
-  - 如果 [`watch`](/config/watch) 被禁用，使用所有可用的并行度
-  - 如果 [`watch`](/config/watch) 被启用，使用所有可用并行度的一半
+  - 如果禁用了 [`watch`](/config/watch)，则使用所有可用的并行度，同时为主线程预留一个核心（最少使用 1 个核心）
+  - 如果启用了 [`watch`](/config/watch)，则使用可用并行度的一半（最少使用 1 个核心）
 
 定义测试 worker 的最大并发数。接受数字或百分比字符串。
 

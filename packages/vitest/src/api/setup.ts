@@ -13,7 +13,12 @@ import type {
   TestAnnotation,
   TestArtifact,
 } from '../runtime/runner/types'
-import type { LabelColor, ModuleGraphData, UserConsoleLog } from '../types/general'
+import type {
+  LabelColor,
+  ModuleGraphData,
+  TestFailureReport,
+  UserConsoleLog,
+} from '../types/general'
 import type {
   ExternalResult,
   TransformResultWithSource,
@@ -24,14 +29,13 @@ import type {
 import { existsSync, promises as fs } from 'node:fs'
 import { performance } from 'node:perf_hooks'
 import { noop } from '@vitest/utils/helpers'
+import { parseStructured, stringifyStructured } from '@vitest/utils/serialize'
 import { createBirpc } from 'birpc'
-import { parse, stringify } from 'flatted'
 import { WebSocketServer } from 'ws'
 import { API_PATH } from '../constants'
 import { isFileServingAllowed } from '../node/vite'
 import { getTestFileEnvironment } from '../utils/environments'
 import { getModuleGraph } from '../utils/graph'
-import { stringifyReplace } from '../utils/serialization'
 import { isValidApiRequest } from './check'
 
 export function setup(ctx: Vitest, _server?: ViteDevServer): void {
@@ -166,10 +170,7 @@ export function setup(ctx: Vitest, _server?: ViteDevServer): void {
             result.transformTime = transformDuration
           }
           try {
-            const diagnostic = await ctx.experimental_getSourceModuleDiagnostic(
-              moduleId,
-              testModule,
-            )
+            const diagnostic = await ctx.getSourceModuleDiagnostic(moduleId, testModule)
             result.modules = diagnostic.modules
             result.untrackedModules = diagnostic.untrackedModules
           } catch {}
@@ -192,6 +193,19 @@ export function setup(ctx: Vitest, _server?: ViteDevServer): void {
         },
         getUnhandledErrors() {
           return ctx.state.getUnhandledErrors()
+        },
+        getFailureReports(testIds) {
+          const reports: Record<string, TestFailureReport> = {}
+          for (const id of testIds) {
+            const task = ctx.state.idMap.get(id)
+            if (task?.type === 'test') {
+              reports[id] = ctx._getTestFailureReport(task)
+            }
+          }
+          return reports
+        },
+        getRunSeeds() {
+          return ctx._getRunSeeds()
         },
         async getTestFiles() {
           const spec = await ctx.globTestSpecifications()
@@ -216,8 +230,8 @@ export function setup(ctx: Vitest, _server?: ViteDevServer): void {
           'onTaskUpdate',
           'onTestRemoved',
         ],
-        serialize: (data: any) => stringify(data, stringifyReplace),
-        deserialize: parse,
+        serialize: (data: any) => stringifyStructured(data),
+        deserialize: parseStructured,
         timeout: -1,
       },
     )

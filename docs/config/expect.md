@@ -20,10 +20,6 @@ outline: deep
 你可以通过调用 `vi.setConfig({ expect: { requireAssertions: false } })` 来更改此值。该配置将应用于随后的每个 `expect` 调用，直到手动调用 `vi.resetConfig`。
 :::
 
-::: warning
-当你使用 `sequence.concurrent` 运行测试并将 `expect.requireAssertions` 设为 `true` 时，应使用[本地 expect](/guide/test-context#expect)，而不是全局的 `expect`。否则，在[某些情况下 (#8469)](https://github.com/vitest-dev/vitest/issues/8469)可能会产生假阴性。
-:::
-
 ## expect.poll
 
 [`expect.poll`](/api/expect#poll) 的全局配置选项。这些与你传递给 `expect.poll(condition, options)` 的选项相同。

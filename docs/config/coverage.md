@@ -230,9 +230,17 @@ npx vitest --coverage.enabled --coverage.provider=istanbul
 
 语句的全局阈值。
 
+### coverage.thresholds.mcdc <Version>5.2.0</Version> {#coverage-thresholds-mcdc}
+
+- **类型：** `number`
+- **适用提供者：** `'istanbul'`
+- **CLI:** `--coverage.thresholds.mcdc=<number>`
+
+MC/DC 条件覆盖率的全局阈值。只有覆盖率报告包含 MC/DC 数据时才会检查，可通过 [`coverage.mcdc`](#coverage-mcdc) 启用数据收集。
+
 ### coverage.thresholds.perFile
 
-- **类型：** `boolean | { 100?: boolean, lines?: number, functions?: number, branches?: number, statements?: number }`
+- **类型：** `boolean | { 100?: boolean, lines?: number, functions?: number, branches?: number, statements?: number, mcdc?: number }`
 - **默认值：** `false`
 - **适用提供者：** `'v8' | 'istanbul'`
 - **命令行：** `--coverage.thresholds.perFile`, `--coverage.thresholds.perFile=false`
@@ -258,7 +266,7 @@ npx vitest --coverage.enabled --coverage.provider=istanbul
 }
 ```
 
-对象中也可以接受 `{ 100: true }` 作为将全部四项指标设置为 `100` 的快捷方式：
+对象中也可以使用 `{ 100: true }`，将包括 MC/DC 在内的所有指标统一设为 `100`。
 
 ```ts
 {
@@ -298,8 +306,7 @@ npx vitest --coverage.enabled --coverage.provider=istanbul
 - **适用提供者：** `'v8' | 'istanbul'`
 - **命令行：** `--coverage.thresholds.autoUpdate=<boolean>`
 
-当当前覆盖率优于配置的阈值时，将所有阈值 `lines`、`functions`、`branches` 和 `statements` 更新到配置文件中。
-此选项有助于在覆盖率提高时维护阈值。
+当实际覆盖率高于配置的阈值时，将 `lines`、`functions`、`branches`、`statements` 和 `mcdc` 的所有阈值更新到配置文件中。此选项有助于在覆盖率提高时同步维护阈值。
 
 你也可以传递一个用于格式化更新后阈值值的函数。该函数接收新的阈值作为第一个参数，接收之前的阈值作为第二个参数：
 
@@ -327,12 +334,11 @@ npx vitest --coverage.enabled --coverage.provider=istanbul
 - **适用提供者：** `'v8' | 'istanbul'`
 - **命令行：** `--coverage.thresholds.100`, `--coverage.thresholds.100=false`
 
-将全局阈值设置为 100。
-`--coverage.thresholds.lines 100 --coverage.thresholds.functions 100 --coverage.thresholds.branches 100 --coverage.thresholds.statements 100` 的快捷方式。
+将全局阈值设为 100。它是 `--coverage.thresholds.lines 100 --coverage.thresholds.functions 100 --coverage.thresholds.branches 100 --coverage.thresholds.statements 100 --coverage.thresholds.mcdc 100` 的简写形式。
 
 ### coverage.thresholds[glob-pattern]
 
-- **类型：** `{ statements?: number, functions?: number, branches?: number, lines?: number, perFile?: boolean | object }`
+- **类型：** `{ statements?: number, functions?: number, branches?: number, lines?: number, mcdc?: number, perFile?: boolean | object }`
 - **默认值：** `undefined`
 - **适用提供者：** `'v8' | 'istanbul'`
 
@@ -407,6 +413,86 @@ Vitest 会将所有文件（包括被 glob 模式覆盖的文件）计入全局�
 设置为要忽略覆盖率的类方法名称数组。
 参见 [istanbul 文档](https://github.com/istanbuljs/nyc#ignoring-methods) 获取更多信息。
 
+## coverage.mcdc <Version>5.2.0</Version> {#coverage-mcdc}
+
+- **类型：** `boolean`
+- **默认值：** `false`
+- **适用提供者：** `'istanbul'`
+- **CLI:** `--coverage.mcdc`, `--coverage.mcdc=false`
+
+收集 `&&` 和 `||` 表达式的修正条件/判定覆盖率（MC/DC）。
+
+即使测试未能证明逻辑表达式中的每一部分都会影响结果，分支覆盖率仍可能达到 100%。以下面的函数为例。
+
+```ts
+function canEnter(isMember: boolean, hasTicket: boolean) {
+  return isMember || hasTicket
+}
+
+test('entry', () => {
+  expect(canEnter(true, false)).toBe(true)
+  expect(canEnter(false, false)).toBe(false)
+})
+```
+
+每个分支都已覆盖，但没有测试证明 `hasTicket` 会影响结果。即使从表达式中移除 `|| hasTicket`，测试也依然会通过。
+
+<<< ./snippets/mcdc-text-report.ansi [覆盖率报告]
+
+MC/DC 会统计 `&&` 和 `||` 表达式中的条件，此处是 `isMember` 和 `hasTicket`。如果两个测试只有某一个条件不同，且得到不同结果，该条件就算被覆盖。因短路而未求值的条件不计入差异，例如当 `isMember` 为 `true` 时的 `hasTicket`。这里 `isMember` 已被覆盖，但 `hasTicket` 还需要一个类似 `canEnter(false, true)` 的测试。
+
+| 编号 | `isMember` | `hasTicket` | 结果 | 对应测试 |
+| --- | ---------- | ------------- | ------- | ------------------------ |
+| 1 | `true` | 未求值 | `true` | `canEnter(true, false)` |
+| 2   | `false`    | `false`       | `false` | `canEnter(false, false)` |
+| 3 | `false` | `true` | `true` | ❌ 缺少测试 |
+
+| 条件 | 分支覆盖率是否已求值 | MC/DC 是否存在仅该条件不同且结果改变的一对测试 |
+| ----------- | --------------------------- | -------------------------------------------------------------------- |
+| `isMember` | ✅ 在 #1 和 #2 中 | ✅ #1 ↔ #2 |
+| `hasTicket` | ✅ 在 #2 中 | ❌ 需要 #2 ↔ #3 |
+| **总计** | **100%** | **50%** |
+
+### 哪些操作数算作条件 {#coverage-mcdc-conditions}
+
+只统计测试可以改变的操作数，这样才能反映代码中的实际判定。
+
+- Vitest 会检查 `&&` 和 `||` 表达式。`??` 判断的是值是否为 `null` 或 `undefined`，与值的真假无关，因此整个 `??` 表达式只算一个条件，例如 `isOnline && (options.retry ?? true)` 中的 `options.retry ?? true`。分支覆盖率仍会显示 `??` 两边是否都执行过。
+- 真假性始终不变的操作数不算作条件，包括字面量、包含文本的模板字符串、对象、数组、函数、类、JSX 元素，以及 `new` 和 `typeof` 表达式。在 `isWide && isTall && 'wide'` 中，只有 `isWide` 和 `isTall` 算作条件。值始终属于上述情况的变量也不算作条件，包括在文件中声明的函数和类，以及值为常量的 `const` 变量，前提是该名称在文件中只声明了一次且没有被重新赋值。
+- 无法改变结果的操作数会被排除，包括因常量而不可达的操作数（例如 `true || isAdmin` 中的 `isAdmin`），以及结果始终不变的表达式中的所有操作数。`options || {}` 和 `options.lookup || defaultLookup`（其中 `defaultLookup` 是函数声明）始终为真，因此不包含任何条件。
+- 如果未使用表达式的值，最后一个操作数表示要执行的操作。在语句 `isEnabled && hasListener && notify()` 中，`isEnabled` 和 `hasListener` 是条件，判定结果是是否调用了 `notify()`。
+- 求值路径超过 128 种的表达式不参与统计，也不会显示在报告中。
+- 每个操作数都单独算作一个条件，即使操作数之间存在依赖。在 `(isAdmin && canEdit) || (!isAdmin && isOwner)` 中，`!isAdmin` 无法在 `isAdmin` 保持不变时独立变化，因此永远无法被覆盖。请改写表达式以避免重复使用该变量，例如改为 `isAdmin ? canEdit : isOwner`，或者为该条件添加忽略提示。
+- 带有[忽略提示](/guide/coverage#ignoring-code)的条件不参与统计，例如前面带有 `/* istanbul ignore next */` 的条件。其测试用例仍参与表达式中其他条件的统计。
+
+::: tip
+Vitest 仅根据每个文件自身的代码识别条件。由于不知道类型及其他文件中的值，实际运行时始终为真的操作数也可能算作条件。这里的 `noop` 是在同一文件中声明的函数，因此 `onChange || noop` 始终为真，不包含任何条件。
+
+```ts
+function noop() {}
+
+export function subscribe(onChange?: () => void) {
+  const listener = onChange || noop
+                            // ^^^^ Not a condition: constant in the scope
+  listeners.add(listener)
+}
+```
+
+如果 `noop` 是导入的，Vitest 就不知道它的值，因此 `onChange` 和 `noop` 都算作条件。由于 `onChange || noop` 永远不可能为假，这两个条件都无法被覆盖。
+
+```ts
+import { noop } from './utils'
+
+export function subscribe(onChange?: () => void) {
+  const listener = onChange || noop
+                            // ^^^^ Counts as condition
+  listeners.add(listener)
+}
+```
+
+类型也会导致类似的情况，例如 `settings` 始终是对象时的 `user.settings || defaults`。请移除不必要的操作数，或为它们添加[忽略提示](/guide/coverage#ignoring-code)。
+:::
+
 ## coverage.ignoreNode <Version>5.1.0</Version> {#coverage-ignorenode}
 
 - **类型：** `(node: Node, type: 'function' | 'statement' | 'branch') => boolean | 'ignore-this-and-nested-nodes' | void`
@@ -445,7 +531,8 @@ export default defineConfig({
   statements?: [number, number],
   functions?: [number, number],
   branches?: [number, number],
-  lines?: [number, number]
+  lines?: [number, number],
+  mcdc?: [number, number]
 }
 ```
 
@@ -456,14 +543,15 @@ export default defineConfig({
   statements: [50, 80],
   functions: [50, 80],
   branches: [50, 80],
-  lines: [50, 80]
+  lines: [50, 80],
+  mcdc: [50, 80]
 }
 ```
 
 - **适用提供者：** `'v8' | 'istanbul'`
 - **命令行：** `--coverage.watermarks.statements=50,80`, `--coverage.watermarks.branches=50,80`
 
-语句、行、分支和函数的水印值。参见 [istanbul 文档](https://github.com/istanbuljs/nyc#high-and-low-watermarks) 获取更多信息。
+用于语句、行、分支、函数和 MC/DC 的水位线。更多信息请参阅 [istanbul 文档](https://github.com/istanbuljs/nyc#high-and-low-watermarks)。
 
 ## coverage.processingConcurrency
 

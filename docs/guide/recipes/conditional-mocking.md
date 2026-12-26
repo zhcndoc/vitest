@@ -1,5 +1,6 @@
 ---
 title: 使用 vi.when 进行条件模拟 | 配方
+description: "使用 `vi.when` 让模拟函数根据不同参数返回不同的值。"
 ---
 
 # 使用 `vi.when` 进行条件模拟
@@ -28,13 +29,13 @@ db.findById.mockImplementation((id) => {
 
 ## 模式
 
-`vi.when` 接受一个 spy，并允许你定义与参数相关的行为。
+`vi.when` 接收一个已有的 spy，让你在其原有实现的基础上定义针对特定参数的行为。
 
 调用 `.calledWith(...args)` 来声明要匹配哪些参数。这会创建一个 _behavior_。
 
 然后通过调用 `then*` 方法附加一个 _action_。该 action 决定当 behavior 匹配时会发生什么。
 
-同一个 spy 上可以链式配置多个 behavior：
+可以在同一条 `vi.when` 链上注册多个行为。
 
 ```ts
 import { test, vi } from 'vitest'
@@ -73,15 +74,15 @@ test('返回用户数据', async () => {
 import { test, vi } from 'vitest'
 import { readConfig } from './config.ts'
 
-test('在初始失败后重试', async () => {
-  const fetchInstance = vi.fn<() => Promise<unknown>>()
+test('retries after an initial failure', async () => {
+  const fetchInstance = vi.fn<(url: string) => Promise<unknown>>()
 
   vi.when(fetchInstance)
     .calledWith('/data/config.json')
-    .thenResolve(new Response('{ debug: true }'))
-    // ↳ 无限期回退
+    .thenResolve(new Response('{ "debug": true }'))
+    // ↳ indefinite fallback
     .thenReject(new Error('network error'), { times: 1 })
-    // ↳ 先应用，并在一次调用后被消耗
+    // ↳ applied first and consumed after one call
 
   await expect(readConfig(fetchInstance)).resolves.toEqual({ debug: true })
 
@@ -148,7 +149,9 @@ expect(getRole('user@example.com')).toBe('user')
 
 ## 处理未匹配的调用
 
-默认情况下，当 spy 使用的参数没有匹配到任何已注册的 behavior 时，它会回退到 spy 的原始实现。如果 spy 没有原始实现，则返回 `undefined`。
+默认情况下，没有匹配的调用会回退到 spy 的常规行为，包括队列中的 `*Once` 实现、已配置的模拟实现，或通过 `vi.spyOn` 创建 spy 时的原始方法。空的 `vi.fn()` 会返回 `undefined`。
+
+匹配到条件行为的调用不会消耗 spy 队列中的实现。
 
 有三种不同的处理方式：
 
@@ -158,7 +161,7 @@ expect(getRole('user@example.com')).toBe('user')
 
 ### `onUnmatched: 'throw'`
 
-传入 `{ onUnmatched: 'throw' }`，当 spy 使用未注册的参数被调用时就抛出错误：
+传入 `{ onUnmatched: 'throw' }` 后，只要没有已注册的行为适用于本次调用就会抛出错误，包括匹配的行为已经耗尽所有操作的情况。
 
 ```ts
 vi.when(db.findById, { onUnmatched: 'throw' })
@@ -166,7 +169,7 @@ vi.when(db.findById, { onUnmatched: 'throw' })
   .thenResolve({ id: 1, name: 'Ella' })
 
 await expect(db.findById(1)).resolves.toMatchObject({ name: 'Ella' })
-await expect(db.findById(3)).rejects.toThrow(
+expect(() => db.findById(3)).toThrow(
   'vi.when: no behavior defined when called with [3]',
 )
 ```
@@ -193,7 +196,7 @@ test('为未知 id 返回占位符', async () => {
 })
 ```
 
-该函数会以与 spy 相同的参数被调用，并且其返回值会直接作为 spy 的结果使用。如果它抛出错误或返回 rejected promise，则该错误会像任何 action 一样传播给调用方。
+该函数接收与 spy 相同的参数和 `this` 值，其返回值会成为 spy 的调用结果。如果它抛出错误或返回被拒绝的 Promise，错误会向上传播给调用方。
 
 ### 将非对称匹配器作为兜底
 
@@ -208,6 +211,37 @@ vi.when(db.findById)
   .calledWith(expect.any(Number))
   .thenReject(new Error('user not found'))
 ```
+
+## 叠加多条链 {#stacking-chains}
+
+可以在同一个 spy 上注册多条 `vi.when` 链。链内的行为按注册顺序匹配，多条链则按注册顺序的逆序检查，最后注册的链最先检查。
+
+如果没有适用的行为，且 `onUnmatched` 设为 `'passthrough'`（默认值），Vitest 会继续检查上一条链。如果所有链都未处理该调用，spy 就会回退到常规行为。
+
+```ts
+const spy = vi.fn((_key: string) => 'default')
+
+vi.when(spy)
+  .calledWith('theme')
+  .thenReturn('light')
+  .calledWith('language')
+  .thenReturn('en')
+
+vi.when(spy)
+  .calledWith('theme')
+  .thenReturnOnce('dark')
+
+expect(spy('language')).toBe('en')
+expect(spy('theme')).toBe('dark')
+expect(spy('theme')).toBe('light')
+expect(spy('unknown')).toBe('default')
+```
+
+每条链独立维护操作的消耗和耗尽状态。被较新的链遮蔽的行为不会被消耗。
+
+::: warning 未匹配调用的处理优先级
+`onUnmatched` 选项分别作用于每一条链。如果较新的链有自定义的 `onUnmatched` 函数或配置为抛出错误，它就会自行处理未匹配的调用，且不再交给较早的链。
+:::
 
 ## 断言所有 behaviors 都已被调用
 
@@ -235,7 +269,7 @@ test('加载两个用户', async () => {
 AssertionError: expected all behaviors to have been exhausted, but some remain:
 
   calledWith(2)
-    ✗ thenReturn({ id: 2, name: 'Gracie' })  never called
+    ✗ thenResolve({ id: 2, name: 'Gracie' }, { times: 1 })  1 remaining (out of 1)
 ```
 
 ::: warning 注意事项
@@ -248,19 +282,28 @@ AssertionError: expected all behaviors to have been exhausted, but some remain:
 
 `vi.when` 支持 [显式资源管理](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Resource_management) 协议。
 
-使用 `using` 声明该链，以将行为限定在当前块内，并在执行离开时自动恢复 spy。
+使用 `using` 声明链，可在执行离开代码块时移除该链的行为。释放链不会重置 spy、清空调用历史、恢复之前的实现或移除其他链注册的行为。
+
+这样还可以临时覆盖其他 `vi.when` 链注册的行为，之后也无需重新创建它们。
 
 ```ts
-const spy = vi.fn(() => 'original')
+const spy = vi.fn((_key: string) => 'default')
 
-test('带有 mock 行为', () => {
-  using w = vi.when(spy).calledWith('hello').thenReturn('mocked')
-  expect(spy('hello')).toBe('mocked')
-}) // ← 此处恢复
+vi.when(spy)
+  .calledWith('theme')
+  .thenReturn('light')
 
-test('没有 mock 行为', () => {
-  expect(spy('hello')).toBe('original')
-})
+expect(spy('theme')).toBe('light')
+
+{
+  using w = vi.when(spy)
+    .calledWith('theme')
+    .thenReturn('dark')
+
+  expect(spy('theme')).toBe('dark')
+}
+
+expect(spy('theme')).toBe('light')
 ```
 
 ## 另请参阅

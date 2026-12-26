@@ -39,9 +39,7 @@ exports['toUpperCase 1'] = '"FOOBAR"'
 
 Vitest 存储接收值的序列化表示。快照渲染由 [`@vitest/pretty-format`](https://npmx.dev/package/@vitest/pretty-format) 提供支持。[`snapshotFormat`](/config/snapshotformat) 允许配置 Vitest 中的常规快照格式化行为。为了进一步定制，你可以实现自己的 [自定义序列化器](#custom-serializer) 或 [自定义快照匹配器](#custom-snapshot-matchers)。
 
-::: warning
-当在异步并发测试中使用快照时，必须使用本地 [测试上下文](/guide/test-context) 中的 `expect` 以确保检测到正确的测试。
-:::
+[测试上下文指南](/guide/test-context#concurrent-tests)介绍了并发测试何时需要使用测试上下文中的 `expect` 来进行快照断言。
 
 ## 内联快照
 
@@ -68,10 +66,6 @@ it('toUpperCase', () => {
 ```
 
 这允许你直接看到预期输出，而无需在不同文件之间跳转。
-
-::: warning
-当在异步并发测试中使用快照时，必须使用本地 [测试上下文](/guide/test-context) 中的 `expect` 以确保检测到正确的测试。
-:::
 
 ## 更新快照
 
@@ -128,7 +122,7 @@ test('button looks correct', async () => {
 
 这会捕获截图并将其与参考图像进行比较以检测意外的视觉更改。在 [视觉回归测试指南](/guide/browser/visual-regression-testing) 中了解更多。
 
-## ARIA 快照 <Experimental /> <Version>4.1.4</Version> {#aria-snapshots}
+## ARIA 快照 <Version>4.1.4</Version> {#aria-snapshots}
 
 ARIA 快照捕获 DOM 元素的可访问性树，并将其与存储的模板进行比较。基于 [Playwright 的 ARIA 快照](https://playwright.dev/docs/aria-snapshots)，它们提供了一种语义化的替代方案，用于视觉回归测试——断言结构和语义而非像素。
 
@@ -240,7 +234,7 @@ Pretty foo: Object {
 }
 ```
 
-## 自定义快照匹配器 <Experimental /> <Version>4.1.3</Version> {#custom-snapshot-matchers}
+## 自定义快照匹配器 <Version>4.1.3</Version> {#custom-snapshot-matchers}
 
 你可以使用 `vitest` 中 `Snapshots` 暴露的组合函数构建自定义快照匹配器。这允许你在快照之前转换值，同时保留完整的快照生命周期支持（创建、更新、内联重写）。
 
@@ -339,7 +333,7 @@ declare module 'vitest' {
 有关 `expect.extend` 和自定义匹配器约定的更多信息，请参阅 [扩展匹配器](/guide/extending-matchers)。
 :::
 
-## 自定义快照域 <Experimental /> <Version>4.1.4</Version> {#custom-snapshot-domain}
+## 自定义快照域 <Version type="experimental">4.1.4</Version> <Experimental /> {#custom-snapshot-domain}
 
 自定义序列化器控制值如何 _呈现_ 为快照字符串，但比较仍然是字符串相等性。**域快照适配器** 更进一步：它拥有整个比较管道，用于自定义匹配器，包括如何捕获值、呈现它、解析存储的快照以及语义匹配它们。
 

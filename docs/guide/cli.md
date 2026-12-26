@@ -67,6 +67,8 @@ $ vitest basic/foo.test.ts:10-25 # ❌
 vitest related /src/index.ts /src/hello-world.js
 ```
 
+`vitest related` 无法与 [`--changed`](/config/changed) 或 `--since-last-run` 一起使用。若要运行受 Git 报告为已变更的文件影响的测试，请使用 `vitest run --changed`。
+
 ::: tip
 请记住，Vitest 默认以监视模式运行。如果你使用 `lint-staged` 之类的工具，还应传入 `--run` 选项，使命令可以正常退出。
 
@@ -111,6 +113,12 @@ vitest list filename.spec.ts -t="some-test" --json=./file.json
 ```
 
 如果 `--json` 标志没有接收值，它将把 JSON 输出到 stdout。
+
+路径必须以 `.json` 结尾。输出到标准输出时，请将文件过滤条件放在该标志之前，否则过滤条件会被当作输出路径，Vitest 会抛出错误。
+
+```bash
+vitest list filename.spec.ts --json
+```
 
 你还可以传递 `--filesOnly` 标志仅打印测试文件：
 
@@ -307,3 +315,23 @@ vitest run --last-failed
 如果测试文件在测试之外失败（例如在 `beforeAll` 钩子或收集期间失败），Vitest 会运行该文件中的全部测试。Vitest 根据测试的完整名称进行选择，因此重命名的测试要等到不带此标志再次运行该文件时才会运行。如果上次运行没有测试失败，Vitest 会打印 `No failed tests found` 并以代码 1 退出，除非设置了 [`--passWithNoTests`](/config/passwithnotests)。
 
 此标志可以与其他过滤条件组合使用。例如，`vitest run --last-failed -t login` 只运行名称匹配 `login` 的失败测试。在监听模式下，只有第一次运行会限制为失败测试。
+
+本次运行会沿用测试失败时那次运行的[种子](/config/seed)，以便复现依赖种子的失败。
+
+### replay-seed <Version>5.2.0</Version> {#replay-seed}
+
+- **类型:** `string`
+
+使用此种子为 [`context.random`](/api/random) 和 [`vi.useFakeRandom`](/api/vi#vi-usefakerandom) 生成值，每个选中的测试各运行一次。种子由 16 位十六进制数字组成。测试失败时，Vitest 会输出种子和带有此标志的命令。
+
+```sh
+vitest run src/raft.test.ts -t '^log entries are never lost$' --seed 158412337095872 --replay-seed 3fa2c9e1b07d5a44
+```
+
+::: warning
+请注意，`replay-seed` 指定单个测试的种子，与全局 `seed` 不同。
+
+请将它与失败运行的 [`--seed`](/config/seed) 一起使用，因为测试外部的值（例如 `beforeAll` 钩子中的值）由后者生成。设置了 [`repeats`](/api/test#repeats) 的测试也只运行一次。请参阅[种子测试](/guide/seeded-tests/failed-seeds#replay-a-seed)。
+:::
+
+[缩减](/guide/seeded-tests/shrinking)后，重放命令包含种子和缩减后输入的[重放记录](/guide/seeded-tests/kept-seeds#seeds)，格式为 `--replay-seed <seed>:<tape>`。此时测试会使用缩减后的输入运行一次，不再进行缩减。如果测试读取的随机值数量超过记录中的数量，其余值由种子生成。

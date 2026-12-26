@@ -2,6 +2,7 @@ import type { Traces } from '../utils/traces'
 import type { SerializedConfig } from './config'
 import type { TestModuleRunner } from './moduleRunner/testModuleRunner'
 import type { FileSpecification } from './runner/types'
+import crypto from 'node:crypto'
 import { createRequire } from 'node:module'
 import { performance } from 'node:perf_hooks'
 import timers from 'node:timers'
@@ -15,6 +16,7 @@ import * as VitestIndex from '../public/index'
 import { collectDependencies, getEvaluatedImports } from '../utils/module-dependencies'
 import { detectAsyncLeaks } from './detect-async-leaks'
 import { closeInspector } from './inspector'
+import { reportUnhandledError } from './moduleRunner/errorCatcher'
 import { collectTests, startTests } from './runner/run'
 import { resolveTestRunner } from './runners'
 import { setupCommonEnv } from './setup-common'
@@ -59,11 +61,12 @@ export async function run(
     process.env.SSR = '1'
   }
 
-  // @ts-expect-error not typed global for patched timers
+  // @ts-expect-error not typed global for patched timers and random functions
   globalThis.__vitest_required__ = {
     util,
     timers,
     timersPromises,
+    crypto,
     syncBuiltinESMExports,
   }
 
@@ -144,10 +147,16 @@ export async function run(
         // reset after tests, because user might call `vi.setConfig` in setupFile
         vi.resetConfig()
         // mocks should not affect different files
-        vi.restoreAllMocks()
+        try {
+          vi.restoreAllMocks()
+        } catch (error) {
+          reportUnhandledError(workerState, error, 'Unhandled Error')
+        }
         moduleRunner.mocker?.reset()
         // fake timers patch the worker's `process`, which outlives this file
         vi.useRealTimers()
+        // the fake random functions patch the worker's `crypto`
+        vi.useRealRandom()
       }
     })
   } finally {

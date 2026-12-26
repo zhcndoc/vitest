@@ -277,15 +277,12 @@ describe('deepClone', () => {
   })
 })
 
-describe("resetModules doesn't resets only user modules", () => {
+describe('resetModules resets all modules except mocks', () => {
   const moduleCache = new EvaluatedModules()
   const modules = [
     ['/some-module.ts', true],
     ['/@fs/some-path.ts', true],
-    ['/node_modules/vitest/dist/index.js', false],
-    ['/node_modules/vitest-virtual-da9876a/dist/index.js', false],
-    ['/node_modules/some-module@vitest/dist/index.js', false],
-    ['/packages/vitest/dist/index.js', false],
+    ['/node_modules/vitest/dist/index.js', true],
     ['mock:/some-module.ts', false],
     ['mock:/@fs/some-path.ts', false],
   ] as const
@@ -298,7 +295,7 @@ describe("resetModules doesn't resets only user modules", () => {
         url: path,
         file: path,
         importers: new Set(),
-        imports: new Set(),
+        imports: new Set(['/dependency.ts']),
         evaluated: true,
         meta: undefined,
         exports,
@@ -315,9 +312,11 @@ describe("resetModules doesn't resets only user modules", () => {
     if (reset) {
       expect(cached).toHaveProperty('exports', undefined)
       expect(cached).toHaveProperty('promise', undefined)
+      expect(cached?.imports.size).toBe(0)
     } else {
       expect(cached).toHaveProperty('exports')
       expect(cached).toHaveProperty('promise')
+      expect(cached?.imports.size).toBe(1)
     }
 
     expect(cached).toHaveProperty('map')

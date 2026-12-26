@@ -11,9 +11,9 @@ outline: deep
 
 [`fsModuleCache`](/config/fsmodulecache) 的存储目录。
 
-此选项可以按项目设置；未覆盖该设置的项目将回退到根目录的缓存目录。用于使缓存失效的锁文件元数据始终在整个工作区范围内共享。
+可以按项目设置此选项。未覆盖此选项的项目会使用根配置中的缓存目录。
 
-默认情况下，Vitest 会将缓存存储在工作区根目录的 `node_modules` 中。根目录基于包管理器的锁文件确定（例如 `.package-lock.json`、`.yarn-state.yml`、`.pnpm/lock.yaml` 等）。将缓存保存在 `node_modules` 中意味着每当重新安装依赖项时，缓存都会自然失效。
+默认情况下，Vitest 将缓存保存在工作区根目录的 `node_modules` 中。使用不同锁文件的包可以共享一个缓存目录，Vitest 会在其中为每个锁文件保留[独立的子目录](/config/fsmodulecache)。
 
 如果配置文件和 CLI 都未设置此选项，Vitest 会从 `VITEST_FS_MODULE_CACHE_PATH` 环境变量读取它。相对路径以[根目录](/config/root)为基准解析。
 

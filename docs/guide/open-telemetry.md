@@ -1,8 +1,4 @@
-# Open Telemetry 支持 <Experimental /> {#open-telemetry-support}
-
-::: tip 反馈
-请在 [GitHub 讨论区](https://github.com/vitest-dev/vitest/discussions/9222) 中留下关于此功能的反馈。
-:::
+# OpenTelemetry 支持 {#open-telemetry-support}
 
 ::: tip 示例项目
 [GitHub](https://github.com/vitest-dev/vitest/tree/main/examples/opentelemetry)
@@ -16,7 +12,7 @@
 OpenTelemetry 初始化会增加每个测试的启动时间，除非 Vitest 在没有 [隔离](/config/isolate) 的情况下运行。你可以将其视为 `vitest.worker.start` 内的 `vitest.runtime.traces` 跨度。
 :::
 
-要在 Vitest 中开始使用 OpenTelemetry，请通过 [`experimental.openTelemetry.sdkPath`](/config/experimental#experimental-opentelemetry) 指定 SDK 模块路径，并将 `experimental.openTelemetry.enabled` 设置为 `true`。Vitest 将自动对整个进程和每个单独的测试工作器进行插桩。
+要在 Vitest 中开始使用 OpenTelemetry，请通过 [`openTelemetry.sdkPath`](/config/opentelemetry#opentelemetry-sdkpath) 指定 SDK 模块路径，并将 [`openTelemetry.enabled`](/config/opentelemetry#opentelemetry-enabled) 设为 `true`。Vitest 会自动为整个进程和每个测试工作线程插桩。
 
 确保将 SDK 导出为默认导出，以便 Vitest 可以在进程关闭之前刷新网络请求。注意，Vitest 不会自动调用 `start`。
 
@@ -50,11 +46,9 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   test: {
-    experimental: {
-      openTelemetry: {
-        enabled: true,
-        sdkPath: './otel.js',
-      },
+    openTelemetry: {
+      enabled: true,
+      sdkPath: './otel.js',
     },
   },
 })
@@ -87,11 +81,13 @@ test('db connects properly', async () => {
 })
 ```
 
+<a id="browser-mode"></a>
+
 ## 浏览器模式
 
 当在 [浏览器模式](/guide/browser/) 下运行测试时，Vitest 会在 Node.js 和浏览器之间传播追踪上下文。Node.js 端的追踪（测试编排、浏览器驱动通信）无需额外配置即可用。
 
-要从浏览器运行时捕获追踪，请通过 `browserSdkPath` 提供浏览器兼容的 SDK：
+若要收集浏览器运行时的追踪数据，请通过 [`browserSdkPath`](/config/opentelemetry#opentelemetry-browsersdkpath) 提供兼容浏览器的 SDK。
 
 ```shell
 npm i @opentelemetry/sdk-trace-web @opentelemetry/exporter-trace-otlp-proto
@@ -126,12 +122,10 @@ export default defineConfig({
       provider: 'playwright',
       instances: [{ browser: 'chromium' }],
     },
-    experimental: {
-      openTelemetry: {
-        enabled: true,
-        sdkPath: './otel.js',
-        browserSdkPath: './otel-browser.js',
-      },
+    openTelemetry: {
+      enabled: true,
+      sdkPath: './otel.js',
+      browserSdkPath: './otel-browser.js',
     },
   },
 })

@@ -82,13 +82,26 @@ afterEach(async () => {
 
 ```ts
 function beforeAll(
-  body: (context: ModuleContext) => unknown,
+  body: (context: ModuleContext, task: RunnerTestSuite | RunnerTestFile) => unknown,
   timeout?: number,
 ): void
 ```
 
 注册一个回调函数，在当前套件中开始运行所有测试之前调用一次。
 如果函数返回一个 Promise，Vitest 会等待 Promise resolve 后再运行测试。
+
+第二个参数 `task` 是当前套件，若钩子位于文件顶层，则为该文件。
+
+```ts
+import { beforeAll, describe } from 'vitest'
+
+describe('checkout', () => {
+  beforeAll(async ({}, task) => {
+    // 'src/orders.test.ts > checkout'
+    await seedDatabase(task.fullName)
+  })
+})
+```
 
 你可以选择传递一个超时时间（毫秒），指定在终止前等待多长时间。默认值为 10 秒，可以通过 [`hookTimeout`](/config/hooktimeout) 全局配置。
 
@@ -122,13 +135,15 @@ beforeAll(async () => {
 
 ```ts
 function afterAll(
-  body: (context: ModuleContext) => unknown,
+  body: (context: ModuleContext, task: RunnerTestSuite | RunnerTestFile) => unknown,
   timeout?: number,
 ): void
 ```
 
 注册一个回调函数，在当前套件中所有测试运行完成后调用一次。
 如果函数返回一个 Promise，Vitest 会等待 Promise resolve 后再继续。
+
+第二个参数 `task` 是当前套件，若钩子位于文件顶层，则为该文件。
 
 你可以选择传递一个超时时间（毫秒），指定在终止前等待多长时间。默认值为 10 秒，可以通过 [`hookTimeout`](/config/hooktimeout) 全局配置。
 
@@ -262,12 +277,13 @@ function aroundAll(
   body: (
     runSuite: () => Promise<void>,
     context: ModuleContext,
+    task: RunnerTestSuite | RunnerTestFile,
   ) => Promise<void>,
   timeout?: number,
 ): void
 ```
 
-注册一个回调函数，包裹当前套件中的所有测试。回调接收一个 `runSuite` 函数，**必须** 调用该函数来运行套件的测试。
+注册一个包装当前套件中所有测试的回调函数。该回调接收一个 `runSuite` 函数，你**必须**调用它才能运行套件中的测试。第三个参数 `task` 是当前套件，若钩子位于文件顶层，则为该文件。
 
 `runSuite()` 函数运行套件中的所有测试，包括 `beforeAll`/`afterAll`/`beforeEach`/`afterEach` 钩子、`aroundEach` 钩子和测试夹具。
 
@@ -365,6 +381,8 @@ describe('nested', () => {
 
 Vitest 提供了一些钩子，你可以在测试执行_期间_调用它们，以便在测试运行结束时清理状态。
 
+[测试上下文指南](/guide/test-context#concurrent-tests)介绍了并发测试在何种情况下需要使用测试上下文中的 `onTestFinished` 和 `onTestFailed`。
+
 ::: warning
 如果在测试体之外调用这些钩子，它们将抛出错误。
 :::
@@ -382,21 +400,6 @@ test('performs a query', () => {
   db.query('SELECT * FROM users')
 })
 ```
-
-::: warning
-如果你并发运行测试，你应该始终使用测试上下文中的 `onTestFinished` 钩子，因为 Vitest 不会在全局钩子中跟踪并发测试：
-
-```ts {3,5}
-import { test } from 'vitest'
-
-test.concurrent('performs a query', ({ onTestFinished }) => {
-  const db = connectDb()
-  onTestFinished(() => db.close())
-  db.query('SELECT * FROM users')
-})
-```
-
-:::
 
 这个钩子在创建可复用逻辑时特别有用：
 
@@ -456,20 +459,3 @@ test('performs a query', () => {
   db.query('SELECT * FROM users')
 })
 ```
-
-::: warning
-如果你并发运行测试，你应该始终使用测试上下文中的 `onTestFailed` 钩子，因为 Vitest 不会在全局钩子中跟踪并发测试：
-
-```ts {3,5-7}
-import { test } from 'vitest'
-
-test.concurrent('performs a query', ({ onTestFailed }) => {
-  const db = connectDb()
-  onTestFailed(({ task }) => {
-    console.log(task.result.errors)
-  })
-  db.query('SELECT * FROM users')
-})
-```
-
-:::

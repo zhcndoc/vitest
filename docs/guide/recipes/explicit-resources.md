@@ -1,5 +1,6 @@
 ---
 title: 使用 `using` 自动清理 | 配方
+description: "使用 `using` 关键字在代码块结束时自动恢复间谍和模拟对象。"
 ---
 
 # 使用 `using` 自动清理
